@@ -7,6 +7,9 @@ import { Collider } from './collider';
 import { Part, AdvancedPart, PartCatalog } from './part';
 import { Rule } from './rule';
 import { Graph } from './graph.js';
+import { Field } from './field.js';
+import * as THREE from 'three';
+import { Plane } from './plane.js';
 
 function normalizeList(value) {
     if (!value) return [];
@@ -154,8 +157,9 @@ export class Aggregation {
      * @param {number|null} [_rnd_seed=null]
      * @param {0|1} [mode=0] Added after the existing seed argument.
      * @param {PartCatalog|null} [catalog=null] Remaining inventory; Mode 0 only, copied on input
+     * @param {Field[]} [fields=[]] Independent scalar Fields; Mode 0 without inventory
      */
-    constructor(_name, _parts, _rules, _rnd_seed = null, mode = 0, catalog = null) {
+    constructor(_name, _parts, _rules, _rnd_seed = null, mode = 0, catalog = null, fields = []) {
       this.name = _name;
 
       this.parts = {};
@@ -169,15 +173,18 @@ export class Aggregation {
       this.mode = supportedMode(mode);
       if (catalog !== null && !(catalog instanceof PartCatalog)) throw new Error('Expected a PartCatalog inventory');
       this.catalog = catalog === null ? null : catalog.copy();
+      this._configureFields(fields);
       this._getCatalog();
       this.coll_check = true;
       this.removed_parts = [];
       this._extraData = {};
 
-      // not implemented or used yet
+      // Derived Field queue, reconstructed from live slots rather than serialized.
       this.aggregation_queue = [];
       this.queue_values = [];
       this.queue_count = 0;
+      this._fieldQueueDirty = true;
+      this._fieldRevisions = [];
 
       // random seed
       this.rnd_seed = _rnd_seed === null ? Date.now() : _rnd_seed;
@@ -194,7 +201,7 @@ export class Aggregation {
      * Reconstruct Full/Light core data, validate placed state and restore the graph.
      * Supports Mode 0 and the additional-collider subset of Mode 1; catalogs require Mode 0.
      * Compact data needs loadAggregation() with external bases/rules. The random cursor
-     * is not restored. Nonempty Fields/global constraints and unsupported modes throw.
+     * is not restored. Scalar Fields require Mode 0 without catalog; global constraints throw.
      * @param {import('../types/index.js').AggregationData} data
      * @returns {Aggregation}
      * @throws {Error} Payload or placed state is invalid or outside the supported subset
@@ -204,9 +211,9 @@ export class Aggregation {
         throw new Error('Compact data requires loadAggregation with external base parts');
     }
     const mode = supportedMode(data.mode ?? 0);
-    if (data.field != null && (!Array.isArray(data.field) || data.field.length > 0)) {
-        throw new Error('Field deserialization is not implemented');
-    }
+    if (data.field != null && !Array.isArray(data.field)) throw new Error('Field data must be an array');
+    if (data.field?.length && mode !== 0) throw new Error('Fields outside aggregation mode 0 are not implemented');
+    const fields = (data.field ?? []).map(raw => Field.fromData(raw));
     if (data.coll_check != null && typeof data.coll_check !== 'boolean') throw new Error('Invalid coll_check');
     const d_name = data['name'];
         const d_parts = normalizeList(data['parts']).map(raw => restorePart(raw));
@@ -222,7 +229,7 @@ export class Aggregation {
         throw new Error('Inventory catalog is not implemented outside aggregation mode 0');
     }
     const catalog = data.catalog == null ? null : PartCatalog.fromData(data.catalog);
-    const aggregation = new Aggregation(d_name, d_parts, d_rules, d_rnd_seed, mode, catalog);
+    const aggregation = new Aggregation(d_name, d_parts, d_rules, d_rnd_seed, mode, catalog, fields);
     aggregation.coll_check = data.coll_check ?? true;
     const known = new Set(['object_type', 'name', 'parts', 'rules', 'rnd_seed', 'global_constraints',
         'catalog', 'mode', 'coll_check', 'field', 'graph', 'include_aggr_geo',
@@ -297,6 +304,7 @@ export class Aggregation {
      */
     toData(include_aggr_geo = true) {
         const mode = supportedMode(this.mode);
+        this._assertFieldSupport();
         const aggregated_parts = Object.fromEntries(this.aggregated_parts.map(part =>
             [String(part.id), part.toData(include_aggr_geo, include_aggr_geo)]));
         const aggregated_parts_sequence = this.aggregated_parts.map(part => part.id);
@@ -312,7 +320,7 @@ export class Aggregation {
             catalog: this._getCatalog()?.toData() ?? null,
             mode,
             coll_check: this.coll_check,
-            field: null,
+            field: this.getFields().length ? this.getFields().map(field => field.toData()) : null,
             // Legacy callers can supply placed parts directly; recover their graph
             // for export without mutating the aggregation during serialization.
             graph: (this.graph.getNodes().length ? this.graph : sequenceGraph(this.aggregated_parts)).toData(),
@@ -330,6 +338,7 @@ export class Aggregation {
      * @throws {Error} An attached inventory catalog would be lost
      */
     toFileData() {
+        if (this.getFields().length) throw new Error('Compact format cannot preserve Fields; use full/light core data');
         if (this._getCatalog()) throw new Error('Compact format cannot preserve inventory catalog; use full/light core data');
         const parts = Object.fromEntries(this.aggregated_parts.map(part => [String(part.id), {
             name: part.name,
@@ -405,6 +414,7 @@ export class Aggregation {
  */
 _getCatalog() {
     if (this.catalog == null) return null;
+    if (this.getFields().length) throw new Error('Field growth with inventory catalog is not implemented');
     if (!(this.catalog instanceof PartCatalog)) throw new Error('Expected a PartCatalog inventory');
     if (this.mode !== 0) throw new Error('Inventory catalog is not implemented outside aggregation mode 0');
     if (this.catalog.parts.some(name => !Object.hasOwn(this.parts, name))) throw new Error('Unknown inventory Part name');
@@ -446,6 +456,142 @@ aggregate_rnd(num) {
             }
     }
 
+    return true;
+}
+
+/** Configure independent scalar Fields without changing reusable Part metadata. @internal */
+_configureFields(fields) {
+    if (!Array.isArray(fields) || fields.some(field => !(field instanceof Field))) throw new Error('Expected an array of Fields');
+    const names = fields.map(field => field.name);
+    if (names.some(name => typeof name !== 'string' || !name.length) || new Set(names).size !== names.length) throw new Error('Aggregation Field names must be unique nonempty strings');
+    const owned = fields.map(field => field.copy());
+    this.multiple_fields = owned.length > 1;
+    this.field = !owned.length ? null : this.multiple_fields ? Object.fromEntries(owned.map(field => [field.name, field])) : owned[0];
+    this._assertFieldSupport();
+    if (this.multiple_fields && Object.values(this.parts).some(part => part.field != null && !names.includes(part.field))) throw new Error('Part references an unknown Field channel');
+}
+
+/** @returns {Field[]} New array of live scalar Field models, in configuration order. */
+getFields() { return this.field == null ? [] : this.multiple_fields ? Object.values(this.field) : [this.field]; }
+
+/** Current first-pack boundary. Other modes remain protected even after loading. @internal */
+_assertFieldSupport() {
+    if (this.getFields().length && this.mode !== 0) throw new Error('Scalar Fields are currently supported in aggregation mode 0 only');
+    if (this.getFields().length && this.catalog != null) throw new Error('Field growth with inventory catalog is not implemented');
+}
+
+/** GH component default: an unassigned multi-channel Part uses the first Field. @internal */
+_fieldForPart(partName) {
+    const fields = this.getFields();
+    if (!fields.length) throw new Error('Aggregation has no scalar Field');
+    const name = this.parts[partName]?.field;
+    const field = !this.multiple_fields || name == null ? fields[0] : this.field[name];
+    if (!(field instanceof Field)) throw new Error(`Unknown Field channel for ${partName}`);
+    return field;
+}
+
+/**
+ * Rebuild the derived scalar queue from current active rules and slots.
+ * GH counterpart: recompute_aggregation_queue. Exact IDs replace GH array indexing.
+ * Use after direct edits to live rules/Parts; normal placement/removal invalidates automatically.
+ * @returns {void}
+ */
+recomputeAggregationQueue() {
+    this._assertFieldSupport();
+    const fields = this.getFields();
+    fields.forEach(field => field._requireValues());
+    this.aggregation_queue = [];
+    this.queue_values = [];
+    this.queue_count = 0;
+    for (const part of this.aggregated_parts) this.computeNextWithField(part);
+    this._fieldRevisions = fields.map(field => field.revision);
+    this._fieldQueueDirty = false;
+}
+
+/**
+ * Append scored attachments at one registered Part without cloning candidate geometry.
+ * GH counterpart: compute_next_w_field; reverse traversal and bisect-left retain
+ * oldest queued candidates first on equal scores. Boundary masks are baked values.
+ * @param {Part} part Registered placed Part
+ * @returns {void}
+ */
+computeNextWithField(part) {
+    this._assertFieldSupport();
+    if (!this.aggregated_parts.includes(part)) throw new Error('Field queue requires a registered Part');
+    for (const connectionId of [...part.active_connections].reverse()) {
+        const connection = part.connections[connectionId];
+        for (const ruleIndex of [...connection.active_rules].reverse()) {
+            const rule = connection.rules_table[ruleIndex];
+            const base = this.parts[rule?.partB];
+            if (!base || (this.activePartTypes && !this.activePartTypes.has(base.name))) continue;
+            const source = base.connections[rule.connectionB]?.flip_pln;
+            if (!source) continue;
+            const transform = PlaneToPlane(source, connection.pln);
+            const center = base.center.clone().applyMatrix4(transform);
+            const field = this._fieldForPart(base.name);
+            if (!field.contains(center)) continue;
+            const score = field.returnPtVal(center);
+            let low = 0, high = this.queue_values.length;
+            while (low < high) {
+                const mid = (low + high) >>> 1;
+                if (this.queue_values[mid] < score) low = mid + 1;
+                else high = mid;
+            }
+            this.queue_values.splice(low, 0, score);
+            this.aggregation_queue.splice(low, 0, { partName: base.name, parentPartId: part.id,
+                connectionId, connectionBId: rule.connectionB, ruleIndex, transform, score });
+            this.queue_count++;
+        }
+    }
+}
+
+/**
+ * Add up to count Parts in descending scalar priority, using ordinary placement validation.
+ * GH counterpart: aggregate_field, no catalog in this first pack. The seed's mesh
+ * centroid is aligned to the first maximum and oriented to its Field plane.
+ * GH-Wasp difference: registered IDs/occupancy stay valid; no duplicate use of a slot.
+ * @param {number} count Additional Parts, not a target total
+ * @returns {true|string} True when complete, otherwise a stopped-growth message
+ * @throws {Error} Missing/empty Field, unsupported mode/catalog or invalid count
+ */
+aggregate_field(count) {
+    this._assertFieldSupport();
+    if (!Number.isSafeInteger(count) || count < 0) throw new Error('Field growth count must be a nonnegative safe integer');
+    const fields = this.getFields();
+    if (!fields.length) throw new Error('Aggregation has no scalar Field');
+    fields.forEach(field => field._requireValues());
+    if (this._fieldQueueDirty || fields.some((field, i) => field.revision !== this._fieldRevisions[i])) this.recomputeAggregationQueue();
+    let added = 0, attempts = 0;
+    while (added < count) {
+        if (!this.aggregated_parts.length) {
+            const names = Object.keys(this.parts).filter(name => !this.activePartTypes || this.activePartTypes.has(name));
+            if (!names.length) return `Could not place ${count - added} parts`;
+            const base = this.parts[randomChoice(this.randomFn, names)];
+            const target = this._fieldForPart(base.name).returnHighestPt();
+            const origin = new Plane(base.center, new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1));
+            const seed = base.transform(PlaneToPlane(origin, target));
+            seed.connections.forEach(connection => connection.generateRulesTable(this.rules));
+            seed.id = this._nextId++;
+            this.aggregated_parts.push(seed);
+            this.graph.addNode(seed.id);
+            this.computeNextWithField(seed);
+            added++;
+            continue;
+        }
+        if (!this.queue_count || ++attempts > count * 100) return `Could not place ${count - added} parts`;
+        const candidate = this.aggregation_queue.pop();
+        this.queue_values.pop();
+        this.queue_count--;
+        // A queued parent may have been removed or its slot consumed by another attachment.
+        const parent = this.aggregated_parts.find(part => part.id === candidate.parentPartId);
+        const connection = parent?.connections[candidate.connectionId];
+        if (!parent?.active_connections.includes(candidate.connectionId) || !connection?.active_rules.includes(candidate.ruleIndex)) continue;
+        const result = this.placePartAtConnection(candidate.parentPartId, candidate.connectionId, candidate.partName, candidate.connectionBId);
+        if (!result.success) continue;
+        this.computeNextWithField(result.part);
+        this._fieldQueueDirty = false;
+        added++;
+    }
     return true;
 }
 
@@ -500,6 +646,7 @@ addFirstPartToAggregation() {
             first_part_trans.id = this._nextId++;
             this.aggregated_parts.push(first_part_trans);
             this.graph.addNode(first_part_trans.id);
+            this._fieldQueueDirty = true;
             return true;
     }
     return false;
@@ -606,6 +753,7 @@ addPartToAggregation() {
                 this.aggregated_parts.push(next_part_trans);
                 this.graph.addNode(next_part_trans.id);
                 this.graph.addEdge(part_01.id, next_part_trans.id, conn_01_id, next_rule.connectionB);
+                this._fieldQueueDirty = true;
 
                 // remove connection from parent part's active connections
                 part_01.active_connections = part_01.active_connections.filter(conn => conn !== conn_01_id);
@@ -661,6 +809,7 @@ removePartFromAggregation(part_id) {
         catalog.parts_total = refunded.parts_total;
         catalog.is_empty = refunded.is_empty;
     }
+    this._fieldQueueDirty = true;
     return true;
 }
 
@@ -719,6 +868,7 @@ placeFirstPart(partName) {
     partCopy.id = this._nextId++;
     this.aggregated_parts.push(partCopy);
     this.graph.addNode(partCopy.id);
+    this._fieldQueueDirty = true;
     return { success: true, part: partCopy };
 }
 
@@ -774,6 +924,7 @@ placePartAtConnection(parentPartId, connectionId, partName, connectionBId) {
     this.aggregated_parts.push(partTrans);
     this.graph.addNode(partTrans.id);
     this.graph.addEdge(parentPart.id, partTrans.id, connectionId, connectionBId);
+    this._fieldQueueDirty = true;
     parentPart.active_connections = parentPart.active_connections.filter(c => c !== connectionId);
 
     return { success: true, part: partTrans };
@@ -840,13 +991,14 @@ getValidPlacementsAtConnection(partName, parentPartId, connectionId) {
 }
 
 /**
- * Set which part types are allowed for random aggregation.
+ * Set which part types are allowed for random or scalar-Field aggregation.
  * Pass null or undefined to allow all parts.
  * @param {string[]|null} partNames
  * @returns {void}
  */
 setActivePartTypes(partNames) {
     this.activePartTypes = partNames ? new Set(partNames) : null;
+    this._fieldQueueDirty = true;
 }
 }
 

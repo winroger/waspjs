@@ -1,6 +1,8 @@
 # WaspJS reference
 
-Contracts for `webwaspjs` 0.3.9. Start with the [README](README.md) for installation
+Contracts for the current source based on `webwaspjs` 0.3.10.
+Scalar Fields and the temporary RhinoCommonObject omission below are unreleased
+source additions; they are not in the published 0.3.10 package. Start with the [README](README.md) for installation
 and an executable example. Version changes and migration instructions are in
 [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
@@ -13,6 +15,7 @@ TypeScript declaration files and a runtime JSON-schema validator are not include
 | Export | Purpose |
 | --- | --- |
 | `Aggregation` | Construct, load, inspect and edit an assembly |
+| `Field` | Unreleased scalar regular-grid model and transport |
 | `Part`, `AdvancedPart`, `Connection`, `Plane`, `Collider`, `Rule` | Parts and attachment model |
 | `Graph` | Sequence topology and geometric contact-graph queries |
 | `Attribute`, `SmartAttribute`, `getValidSmartAttributes` | Typed attributes and validity queries |
@@ -30,7 +33,7 @@ geometry adapters are not part of the package exports.
 ## Aggregation interface
 
 ```js
-new Aggregation(name, baseParts, rules, seed = null, mode = 0, catalog = null);
+new Aggregation(name, baseParts, rules, seed = null, mode = 0, catalog = null, fields = []);
 const aggregation = Aggregation.fromData(coreData);
 ```
 
@@ -50,6 +53,10 @@ invalid or unsupported state. Instance methods require an Aggregation object.
 | `placePartAtConnection(parentId, connectionId, name, connectionBId)` | Apply an explicit attachment |
 | `setActivePartTypes(names)` | Restrict random growth; `null`/`undefined` permits all base types |
 | `aggregate_rnd(count)` | Attempt to add `count` additional Parts |
+| `aggregate_field(count)` | Unreleased: add Parts using scalar Field priority, Mode 0 without catalog |
+| `getFields()` | Unreleased: new array of live Field models in configuration order |
+| `recomputeAggregationQueue()` | Unreleased: rebuild Field candidates from current active slots/rules |
+| `computeNextWithField(part)` | Unreleased: append scored candidates at a registered placed Part |
 | `removePartFromAggregation(id)` | Remove a Part and its dependent descendants |
 | `toData(includeGeometry = true)` | Export Full or Light core data |
 | `toFileData()` | Export compact data requiring external bases and rules |
@@ -226,12 +233,21 @@ Declared transformable geometry follows positive rigid placement:
 | `Plane` | Origin/X/Y, optional redundant Z |
 | `Mesh` | Vertex/face JSON |
 
-Unsupported declared transformable types, invalid values or unsupported matrices
-throw. Static dictionaries, colors, vectors, boxes and opaque geometry JSON are
+Except for the temporary native-object omission below, unsupported declared
+transformable types, invalid values or unsupported matrices throw. Static dictionaries, colors, vectors, boxes and opaque geometry JSON are
 copied without interpreting nested coordinates. Full/Light instance attributes
 are already placed; import does not transform them twice. An omitted instance
 attribute field inherits transformed base values; an explicit empty array stays empty.
 InternalTransform and general RhinoCommon runtime objects are unsupported.
+
+**Unreleased temporary native-object policy:** values explicitly typed
+`RhinoCommonObject` are omitted on Attribute/SmartAttribute construction/import,
+Part copying and runtime export, even when static. Other values in a mixed list,
+attribute envelopes and SmartAttribute masks remain. An attribute containing only
+native values keeps its name and an empty values array. Opaque unrelated JSON is
+not inspected recursively. No equivalence to display meshes is inferred; no
+native geometry is decoded or left at stale coordinates. This is an explicit
+lossy policy for the current source, while original input files stay unchanged.
 
 SmartAttribute transforms move transformable values; its stored Connection frames
 stay at their definition coordinates. Connection IDs refer to indices on the
@@ -250,6 +266,68 @@ connection origin to other display-mesh surfaces and skips equal-ID Parts.
 It does not use active slots, colliders or the graph; an interior point away from
 surfaces can be free. Empty queried meshes throw. `connectionsOnly=true` and custom
 graphs are unsupported. Visibility and scene-parent transforms are excluded.
+
+## Scalar Fields (unreleased source)
+
+```js
+const field = Field.fromData(fieldData);
+const assembly = new Aggregation('Field growth', parts, rules, 42, 0, null, [field]);
+assembly.aggregate_field(10); // Try to add ten Parts, including a seed when empty.
+```
+
+`new Field(name, points, count, resolution, plane, values = [], boundaries = [])`
+accepts Vector3 sample points, positive integer XYZ counts, positive spacing and a
+Plane. The default plane is WorldXY. Sample positions must match the regular grid:
+X varies fastest, then Y, then Z. The plane origin is the first sample. Constructor
+inputs and `fromData` records are copied independently, including boundary meshes.
+Unknown Field envelope metadata is preserved. `toData`, `copy` and positive-rigid
+`transform` return independent data/models. Values and resolution stay unchanged
+on rigid transformation; boundary meshes move without remasking.
+
+`returnCountVec`, `returnPtsList` and `returnValuesList` return independent arrays.
+`setValues(values)` atomically replaces one finite scalar per point and increments
+the revision used to invalidate aggregation queues. Tensor records, nonfinite
+values and `setValues(values, true)` remasking are rejected. An empty values list
+can be transported, but cannot be sampled or used for growth.
+
+`contains(point)` tests the oriented sample box, including its boundary.
+`returnPtVal(point)` floors grid-plane coordinates; it is not interpolation or
+nearest-neighbor rounding. Out-of-box/nonfinite queries throw. Floating roundoff
+within 128 machine epsilons of a sample index is snapped to that index.
+`returnHighestPt()` returns a grid-oriented Plane at the first maximum in flattened
+order, including negative/all-zero data. This fixes GH's -1 sentinel fallback;
+no constraints are applied by this first-pack maximum query.
+
+An Aggregation owns copies of the supplied Fields. Names must be unique nonempty
+strings. With multiple Fields, each Part's `field` selects a channel; null selects
+the first Field as in the GH component, without mutating the base metadata.
+Missing named channels throw. `getFields()` returns live models inside a new array.
+Use `setValues` for sample edits and explicitly rebuild after direct rules/Part
+edits; direct mutation of sample arrays/frame is outside the tracked-edit contract.
+
+Field growth is **Mode 0 without inventory only**. The first Part's surface
+centroid is placed at its channel maximum and oriented to the grid plane. Later
+candidates are scored at transformed centroids, highest first; reverse connection/
+rule traversal and bisect-left insertion retain older queued candidates first on
+equal scores. Candidate geometry is validated by ordinary explicit placement,
+including current occupancy. Parent references use exact IDs rather than indices.
+Random and manual placement remain independent of Field-box clipping.
+
+Full/Light loads reconstruct the queue when needed. Normal random/manual changes,
+removal, active-type-filter changes and `setValues` invalidate it. Field growth
+honors `setActivePartTypes`; explicit placement remains unrestricted by that filter.
+The queue is derived, not serialized, and loading does not restore an RNG cursor.
+`aggregate_field` returns true on completion or a stopped-growth string; inspect
+actual counts. It uses the GH-style count×100 attempt budget, so a nonempty queue
+does not imply that a requested batch will finish. Compact export with Fields
+throws rather than dropping them.
+
+Boundary meshes and baked zero values are preserved. Zero scores are allowed;
+a Field mask is not a hard Mesh constraint. Boundary factories/remasking, global
+constraints, Field growth in other modes and Field+catalog combinations remain
+unsupported. Imported additional opaque native attributes follow the temporary
+omission policy above. Native comparison covers the small scalar/rotated-grid
+and unique-gradient cases, not all GH components or general Rhino geometry.
 
 ## Part catalogs
 

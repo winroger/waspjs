@@ -117,6 +117,17 @@ The viewer uses Z-up, DOM and WebGL. Core construction/serialization also work i
 Node.js; constructing `Visualizer` requires a browser. Picking, previews, UI and
 application state belong to the consuming application.
 
+## Unreleased scalar Field source pack
+
+The current source adds a `Field` class and Mode-0 `aggregate_field` growth,
+including rotated scalar grids, named channels and Full/Light continuation.
+These additions are not in published 0.3.10. See the
+[scalar Field contracts](REFERENCE.md#scalar-fields-unreleased-source).
+
+This source also temporarily omits explicitly typed `RhinoCommonObject` attribute
+values from runtime data and exports. Original input files remain unchanged.
+Other supported values in mixed attributes still move with their Parts.
+
 ## Supported scope and compatibility
 
 The current source targets GH-Wasp **0.7.003**, with tested subsets rather than
@@ -127,8 +138,9 @@ complete Rhino/Grasshopper parity:
 - Typed Attributes, SmartAttribute validity and Mode-0 PartCatalog inventory.
 - Limited AdvancedPart support for additional colliders in Mode 1.
 
-Fields, field-driven growth, Graph-Grammar aggregation, global/local constraint
-systems and recursive Part hierarchies are outside this scope. Unsupported payloads
+Scalar Fields are limited to the unreleased Mode-0 pack described above.
+Graph-Grammar aggregation, global/local constraint systems and recursive Part
+hierarchies are outside this scope. Unsupported payloads
 are rejected rather than treated as fully supported. Collision checks test mesh
 surfaces, not general solid-volume containment. Equal Python/JS seeds do not imply
 the same random sequence, and loading does not restore an RNG cursor.

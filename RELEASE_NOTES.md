@@ -1,5 +1,23 @@
 # WaspJS release notes
 
+## Unreleased source
+
+### New features
+
+- Add scalar regular-grid `Field` models and Mode-0 Field-driven aggregation,
+  rotated frames, named channels, derived queue lifecycle and Full/Light transport.
+  Catalog combinations, boundary remasking and other Field modes remain rejected.
+
+### Behavior changes
+
+- Temporarily omit explicitly typed `RhinoCommonObject` values from runtime
+  Attribute/SmartAttribute and Part data, including static and mixed lists. Other
+  values and attribute envelopes remain. Native payloads are not decoded or
+  transformed; retain original exports when native geometry is needed elsewhere.
+- Scalar Field validation rejects malformed/out-of-box data. Replacing values
+  replaces storage; maxima support negative values rather than GH's -1 fallback.
+  Published 0.3.10 and consuming applications are unchanged.
+
 ## 0.3.10
 
 ### Bug fixes

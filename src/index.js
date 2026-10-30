@@ -15,6 +15,7 @@ export { Collider } from './core/collider.js';
 export { Connection } from './core/connection.js';
 export { Part, AdvancedPart, PartCatalog } from './core/part.js';
 export { Plane } from './core/plane.js';
+export { Field } from './core/field.js';
 export { Rule } from './core/rule.js';
 export { Visualizer } from './core/visualizer.js';
 export * from './types/index.js';

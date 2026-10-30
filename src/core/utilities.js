@@ -373,6 +373,17 @@ export function PlaneToPlane(sourcePlane, targetPlane) {
 
 // ==================== Internal JS host-API adapters ====================
 
+/** Validate the shared positive-rigid geometry boundary. JS host adapter. @internal */
+export function assertPositiveRigidTransform(transform, label = 'Geometry') {
+    const e = transform?.elements;
+    if (!e || e.length !== 16 || !e.every(Number.isFinite)
+        || Math.abs(transform.determinant() - 1) > 1e-5
+        || [0, 4, 8].some(i => Math.abs(e[i] ** 2 + e[i + 1] ** 2 + e[i + 2] ** 2 - 1) > 1e-5)
+        || [e[3], e[7], e[11], e[15] - 1].some(v => Math.abs(v) > 1e-5)) {
+        throw new Error(`${label} currently supports positive rigid transforms only`);
+    }
+}
+
 /**
  * Transform a typed GH JSON geometry value without changing its source record.
  * JS host-API adapter: Rhino geometry copy/Transform in attributes.py::Attribute.
@@ -386,13 +397,7 @@ export function transformAttributeValue(record, transform) {
     if (!record || record.valid !== true || !['Point', 'Line', 'Plane', 'Mesh'].includes(record.type)) {
         throw new Error(`Unsupported transformable attribute value: ${record?.type ?? 'untyped/invalid'}`);
     }
-    const e = transform?.elements;
-    if (!e || e.length !== 16 || !e.every(Number.isFinite)
-        || Math.abs(transform.determinant() - 1) > 1e-5
-        || [0, 4, 8].some(i => Math.abs(e[i] ** 2 + e[i + 1] ** 2 + e[i + 2] ** 2 - 1) > 1e-5)
-        || [e[3], e[7], e[11], e[15] - 1].some(v => Math.abs(v) > 1e-5)) {
-        throw new Error('Attribute geometry currently supports positive rigid transforms only');
-    }
+    assertPositiveRigidTransform(transform, 'Attribute geometry');
     const result = globalThis.structuredClone(record);
     const point = values => {
         if (!Array.isArray(values) || values.length !== 3 || !values.every(Number.isFinite)) {

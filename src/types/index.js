@@ -143,6 +143,17 @@
  */
 
 /**
+ * @typedef {Object} FieldData
+ * @property {string|null} name
+ * @property {number[][]} pts Regular XYZ grid, X-fastest flattening, model coordinates
+ * @property {number[]} count Positive XYZ sample counts
+ * @property {number} resolution Positive sample spacing in model units
+ * @property {PlaneData} plane Grid frame with origin at the first sample
+ * @property {number[]} values Finite scalar samples, or [] for an empty grid
+ * @property {MeshData[]} boundaries Mesh metadata; values already contain any baked mask
+ */
+
+/**
  * @typedef {Object} AggregationData
  * @property {'Aggregation'} [object_type]
  * @property {string} name
@@ -151,7 +162,7 @@
  * @property {number|null} rnd_seed
  * @property {0|1} [mode]
  * @property {boolean} [coll_check]
- * @property {null} [field]
+ * @property {FieldData[]|null} [field] Scalar Fields; Mode 0 without inventory
  * @property {Record<string, Record<string, GraphEdgeData>>} [graph]
  * @property {boolean} [include_aggr_geo]
  * @property {Record<string, PartData|AdvancedPartData>|Array<PartData|AdvancedPartData>} [aggregated_parts]

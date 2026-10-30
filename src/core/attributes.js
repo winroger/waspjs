@@ -22,7 +22,9 @@ export class Attribute {
             throw new TypeError('Attribute requires an array of values and a boolean transformable flag');
         }
         this.name = name;
-        this.values = globalThis.structuredClone(values);
+        // GH-Wasp difference: temporary user-selected omission of native opaque geometry.
+        // Do not keep untransformed Rhino payloads attached to moved Parts.
+        this.values = globalThis.structuredClone(values.filter(value => value?.type !== 'RhinoCommonObject'));
         this.transformable = transformable;
         this._extraData = {};
     }
@@ -40,7 +42,7 @@ export class Attribute {
     /** @returns {import('../types/index.js').AttributeData} Independent transport snapshot */
     toData() {
         return { ...globalThis.structuredClone(this._extraData), class_type: 'Attribute', name: this.name,
-            values: globalThis.structuredClone(this.values), transformable: this.transformable };
+            values: globalThis.structuredClone(this.values.filter(value => value?.type !== 'RhinoCommonObject')), transformable: this.transformable };
     }
 
     /**
@@ -133,7 +135,13 @@ export class SmartAttribute extends Attribute {
  * @returns {Array<unknown>}
  */
 export function copyAttributes(attributes) {
-    return globalThis.structuredClone((attributes ?? []).map(value => value instanceof Attribute ? value.toData() : value));
+    return globalThis.structuredClone((attributes ?? []).map(value => {
+        if (value instanceof Attribute) return value.toData();
+        if (['Attribute', 'SmartAttribute'].includes(value?.class_type) && Array.isArray(value.values)) {
+            return { ...value, values: value.values.filter(record => record?.type !== 'RhinoCommonObject') };
+        }
+        return value;
+    }));
 }
 
 /**

@@ -68,7 +68,7 @@ describe('GH Attribute counterpart', () => {
         expect(a.toData()).toEqual(raw);
         expect(reference.unsupported_reader.values.map(v => v.value)).toEqual([null, null]);
     });
-    for (const type of ['String', 'Number', 'Vector', 'BoundingBox', 'Box', 'RhinoCommonObject', 'VendorGeometry']) {
+    for (const type of ['String', 'Number', 'Vector', 'BoundingBox', 'Box', 'VendorGeometry']) {
         it(`${type}: rejects unsupported transformable values while retaining static JSON`, () => {
             const value = reference.inventory.find(v => v.data.type === type)?.data
                 ?? { type, value: { opaque: true }, valid: true };
