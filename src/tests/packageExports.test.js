@@ -15,6 +15,11 @@ describe('package exports', () => {
     expect(aggregationCore).not.toHaveProperty(name);
   });
 
+  it.each(['returnPartData', 'assignId'])('does not expose the removed Part method %s', name => {
+    expect(webwaspjs.Part.prototype).not.toHaveProperty(name);
+    expect(webwaspjs.AdvancedPart.prototype).not.toHaveProperty(name);
+  });
+
   it('loads the public package entry point', () => {
     expect(webwaspjs.Aggregation).toBeTypeOf('function');
     expect(webwaspjs.Visualizer).toBeTypeOf('function');

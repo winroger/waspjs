@@ -4,11 +4,27 @@
 
 ### New features
 
+- Add `createPart(options)` and `createConnectionsFromPlanes(options)` as checked
+  authoring Operations returning `{ value, diagnostics }`. Reusable checks are
+  collected in an internal `src/validation/` layer. Workflows validate inputs, apply
+  component defaults and construct independent geometry/connections; errors prevent
+  a result and warnings are advisory. An explicit collider is required; automatic
+  collider generation is not included. Direct core constructor behavior remains
+  unchanged and assumes prepared inputs. Use these Operations for checked authoring;
+  no direct-constructor migration or app upgrade is performed.
+
 - Add scalar regular-grid `Field` models and Mode-0 Field-driven aggregation,
   rotated frames, named channels, derived queue lifecycle and Full/Light transport.
   Catalog combinations, boundary remasking and other Field modes remain rejected.
 
 ### Behavior changes
+
+- Remove Part/AdvancedPart `returnPartData()` and inherited `assignId()` helpers.
+  Read runtime properties directly (`part.geo`, `part.connections`,
+  `part.add_collider`) and use `toData()` for transport exports. Set `part.id = id`
+  only before registration in an Aggregation; this does not renumber graph/parenting
+  references. The runtime inspection object and its mixed reference/copy semantics
+  have no replacement wrapper. Code calling the removed methods must migrate.
 
 - Temporarily omit explicitly typed `RhinoCommonObject` values from runtime
   Attribute/SmartAttribute and Part data, including static and mixed lists. Other

@@ -2,28 +2,11 @@
  * WaspJS — Part, AdvancedPart and PartCatalog classes.
  * Upstream module: src/wasp/core/parts.py
  */
-import { copyMesh, meshAreaCentroid, meshFromData, meshToData, transformFromData, transformToData } from "./utilities";
+import { copyMesh, meshAreaCentroid, meshFromData, meshToData, transformFromData, transformToData, idFromData } from "./utilities";
 import { Connection } from "./connection"; 
 import { Collider } from "./collider"; 
 import * as THREE from 'three';
 import { copyAttributes, transformAttributes } from './attributes.js';
-
-function parsePossiblyNumericId(value) {
-    if (value === null || value === undefined || value === '') {
-        return null;
-    }
-
-    if (typeof value === 'number' && !Number.isNaN(value)) {
-        return value;
-    }
-
-    if (typeof value === 'string') {
-        // As GH's int-or-original fallback: do not truncate IDs like "42-beam".
-        return /^[+-]?\d+$/.test(value) ? Number(value) : value;
-    }
-
-    return value;
-}
 
 // ==================== Part ====================
 /**
@@ -115,20 +98,20 @@ export class Part {
             ? transformAttributes(base_part.attributes, p_transform) : []);
         let p_dim = parseFloat(data['dim']);
 
-        let p_id = parsePossiblyNumericId(data['id']);
+        let p_id = idFromData(data['id']);
         let p_field = data['field'];
 
         let part = new Part(p_name, p_geometry, p_connections, p_collider,  p_attributes, p_dim, p_id, p_field);
         part.transformation = p_transform;
-        part.parent = parsePossiblyNumericId(data['parent']);
-        part.conn_on_parent = parsePossiblyNumericId(data['conn_on_parent']);
-        part.conn_to_parent = parsePossiblyNumericId(data['conn_to_parent']);
+        part.parent = idFromData(data['parent']);
+        part.conn_on_parent = idFromData(data['conn_on_parent']);
+        part.conn_to_parent = idFromData(data['conn_to_parent']);
         if (Array.isArray(data['active_connections'])) {
-            part.active_connections = data['active_connections'].map(parsePossiblyNumericId);
+            part.active_connections = data['active_connections'].map(idFromData);
         }
 
         for (let child_data of data['children'] || []) {
-            part.children.push(parsePossiblyNumericId(child_data));
+            part.children.push(idFromData(child_data));
         }
 
         return part;
@@ -186,26 +169,7 @@ export class Part {
         }
     }
 
-    /**
-     * Return runtime references for inspection, with independently copied attributes.
-     * This is not JSON transport; use toData() for export. Compatibility limitation:
-     * active_connections and is_constrained from GH's BasePart reader are not returned.
-     * @returns {import('../types/index.js').RuntimePartData}
-     */
-    returnPartData() {
-        return {
-            'name': this.name,
-            'id': this.id,
-            'geo': this.geo,
-            'connections': this.connections,
-            'transform': this.transformation,
-            'collider': this.collider,
-            'center': this.center,
-            'parent': this.parent,
-            'children': this.children,
-            'attributes': copyAttributes(this.attributes)
-        };
-    }
+
 
     /**
      * Return a transformed copy without changing the source Part or input matrix.
@@ -288,14 +252,7 @@ export class Part {
         return this.collider.transform(trans);
     }
 
-    /**
-     * Assign the runtime Part ID in place without updating aggregation graph references.
-     * @param {number|string|null} id
-     * @returns {void}
-     */
-    assignId(id) {
-        this.id = id;
-    }
+
 }
 
 // ==================== AdvancedPart ====================
@@ -397,15 +354,7 @@ export class AdvancedPart extends Part {
             adjacency_const: [], sub_parts: [] };
     }
 
-    /**
-     * Return the same runtime references as Part plus the live additional collider.
-     * This is not a serializable snapshot; attributes alone are copied.
-     * @returns {import('../types/index.js').RuntimePartData}
-     */
-    returnPartData() {
-        this._assertSupported();
-        return { ...super.returnPartData(), add_collider: this.add_collider };
-    }
+
 
     /**
      * Move independent Part buffers and additional meshes/connections once.

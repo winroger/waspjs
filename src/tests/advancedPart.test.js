@@ -254,9 +254,6 @@ describe('AdvancedPart support boundaries and ownership', () => {
         const a = new Aggregation('compact', [base('plain')], [], 42, 1); a.placeFirstPart('B');
         expect(() => loadAggregation(a.toFileData(), [base('plain')], [], 42)).toThrow(/AdvancedPart compact/);
     });
-    it('returns the additional collider through the core runtime query', () => {
-        const p = base('free'); expect(p.returnPartData().add_collider).toBe(p.add_collider);
-    });
     it('writes actual JS exports for optional GH reader verification', () => {
         if (process.env.WASP_ADVANCED_OUTPUT) writeFileSync(process.env.WASP_ADVANCED_OUTPUT, JSON.stringify(observations, null, 2) + '\n');
     });

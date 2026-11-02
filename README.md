@@ -128,6 +128,16 @@ This source also temporarily omits explicitly typed `RhinoCommonObject` attribut
 values from runtime data and exports. Original input files remain unchanged.
 Other supported values in mixed attributes still move with their Parts.
 
+## Shared authoring Operations (unreleased source)
+
+`createPart(options)` and `createConnectionsFromPlanes(options)` use explicit
+workflow validators and return `{ value, diagnostics }` for applications and dataset
+scripts. Part creation requires an explicit collider and copies geometry and
+connections before invoking core. Direct core constructors accept prepared inputs;
+they do not promise the same authoring checks or failure atomicity. See the
+[creation workflow contracts](REFERENCE.md#shared-creation-workflows-unreleased-source).
+These additions are not included in published 0.3.10.
+
 ## Supported scope and compatibility
 
 The current source targets GH-Wasp **0.7.003**, with tested subsets rather than

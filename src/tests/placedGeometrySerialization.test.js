@@ -29,7 +29,7 @@ function makePlacedAggregation() {
   input.attributes = globalThis.structuredClone(attributes);
   const base = Part.fromData(input);
   const placed = base.transform(placementTransform());
-  placed.assignId(0);
+  placed.id = 0;
   const aggregation = new Aggregation('placed-triangle', [base], [], 42);
   aggregation.aggregated_parts = [placed];
   return { input, base, placed, aggregation };

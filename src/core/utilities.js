@@ -295,6 +295,20 @@ export function meshFromData(data) {
 }
 
 /**
+ * JS-specific ID transport conversion for Part.fromData's int-or-original convention.
+ * Missing values become null; whole integer strings become numbers. Other inputs,
+ * including names such as "42-beam", pass through. This does not validate IDs,
+ * numeric range or references; those are separate transport/workflow requirements.
+ * @internal Not exported from the package root.
+ * @param {unknown} value Serialized ID
+ * @returns {unknown} Converted ID or the original value
+ */
+export function idFromData(value) {
+    if (value === null || value === undefined || value === '') return null;
+    return typeof value === 'string' && /^[+-]?\d+$/.test(value) ? Number(value) : value;
+}
+
+/**
  * Convert a Matrix4 to a plain object representation.
  * GH-Wasp utility counterpart: src/wasp/utilities/utilities.py::transform_to_data.
  * JS adaptation: map Three.js column-major storage to the shared M00..M33 fields.

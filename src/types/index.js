@@ -199,21 +199,4 @@
  * @property {import('../core/part.js').Part} transformedPart Independent preview
  */
 
-/**
- * Inspectable runtime references from returnPartData(), not JSON transport.
- * Compatibility limitation: active_connections and is_constrained are omitted.
- * @typedef {Object} RuntimePartData
- * @property {string} name
- * @property {number|string|null} id
- * @property {import('three').Mesh} geo
- * @property {import('../core/connection.js').Connection[]} connections
- * @property {import('three').Matrix4} transform
- * @property {import('../core/collider.js').Collider|null} collider
- * @property {import('three').Vector3} center
- * @property {number|string|null} parent
- * @property {Array<number|string>} children
- * @property {unknown[]} attributes Copied JSON; other object fields are live references
- * @property {import('../core/collider.js').Collider|null} [add_collider] AdvancedPart only
- */
-
 export const types = {};

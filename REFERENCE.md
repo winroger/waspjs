@@ -21,6 +21,7 @@ TypeScript declaration files and a runtime JSON-schema validator are not include
 | `Attribute`, `SmartAttribute`, `getValidSmartAttributes` | Typed attributes and validity queries |
 | `PartCatalog`, `createPartCatalog` | Inventory counts or selection weights |
 | `generateRules` | Directed connection-rule generation |
+| `createPart`, `createConnectionsFromPlanes` | Unreleased checked authoring workflows with diagnostics |
 | `loadAggregation` | Compact reconstruction with external base Parts and rules |
 | `meshToData`, `meshFromData`, `transformToData`, `transformFromData`, `PlaneToPlane`, `checkMeshesIntersection` | Geometry and transport utilities |
 | `Visualizer` | Browser-only Z-up viewer |
@@ -29,6 +30,80 @@ TypeScript declaration files and a runtime JSON-schema validator are not include
 Core classes own model behavior. Operations provide host-independent workflows,
 including rule generation, compact loading and SmartAttribute queries. Internal
 geometry adapters are not part of the package exports.
+
+## Shared creation workflows (unreleased source)
+
+These Operations provide the checked authoring boundary for applications and dataset
+producers. Explicit reusable validators live in `src/validation/`; core constructors
+accept prepared runtime inputs and retain their GH-aligned behavior. The validators
+are internal, not additional package-root exports or a dataset-wide preflight API.
+
+```js
+const connections = createConnectionsFromPlanes({ planes, types: ['end'] });
+if (connections.value !== null) {
+  const result = createPart({
+    name: 'Block', geometry: mesh, connections: connections.value,
+    collider: colliderMesh, attributes: [], tolerance: 0.002,
+  });
+  console.log(result.diagnostics);
+  if (result.value !== null) console.log(result.value.toData());
+}
+```
+
+Both return `{ value, diagnostics }`. Errors yield `value: null`; warnings can
+accompany a valid result. Every diagnostic carries `severity` (`error` or `warning`),
+`code`, `path` and `message`. Paths are relative to the options object, such as
+`planes[1].xaxis` or `connections[0].type`; an empty path refers to the operation as
+a whole. Independent input issues are collected; dependent construction stops on
+error. Unexpected construction failures also yield no result. Unknown option keys
+are rejected. Objects with arbitrary overriding getters/methods are outside this
+workflow contract.
+
+`createConnectionsFromPlanes({ planes, types = [] })` requires a nonempty array of
+WaspJS Plane instances with actual finite Three.js Vector3 components and right-handed
+orthonormal axes. Missing/empty types assign `''`; a single type broadcasts; other
+counts must match. Types are strings without `_`, `|`, `>` or spaces; empty strings
+are allowed. Connections own independent frames, initially owner `''` and ID `-1`.
+Unlike GH's partial-list output, any invalid item prevents the entire batch.
+
+`createPart({ name, geometry, collider, connections = [], attributes = [],
+tolerance = 0.002 })` requires a nonempty name without the same reserved characters
+and an explicit nonempty Collider or mesh. A mesh becomes a simple Collider. No
+automatic collider generation, empty-collider fallback, explicit dim or AdvancedPart
+options are included in this authoring workflow. Connections must be WaspJS objects
+with valid primary/flip frames. Ownership is assigned only to independent copies.
+
+Checks cover plain Three.js Mesh/triangle BufferGeometry (not skinned/instanced),
+finite vertices/local affine pose, valid indices, collider flags/associations,
+connection types and supported attributes. Scene-parent pose is excluded; coordinates
+use model units without automatic scaling. No general solid/engineering validity
+or new reflection/contact parity is implied. Buffers are checked in full, independent
+of render draw ranges; publicly edited data is checked again on each call.
+
+Validation runs before copying/constructing models. Display/collider buffers,
+connection frames and supported JSON attributes are independent in a returned Part;
+materials retain Three.js sharing and child/custom mesh data follow existing copy
+semantics. Input owners/IDs remain unchanged on workflow success or failure. Typed
+attributes use existing supported transform rules; opaque finite JSON is preserved.
+Raw typed RhinoCommonObject values are rejected here; values already omitted during
+prior Attribute construction cannot be recovered. Legacy imports keep their existing
+native-value and metadata policies.
+
+A computed nonfinite center/dimension or construction failure prevents a result.
+`complex_collider` warns above 1000 copied triangles. `small_part` warns when the
+computed radius is below ten times positive finite tolerance. Tolerance changes
+advice only, never collision geometry. Warnings remain in the validation layer.
+
+Direct core calls do not promise these comprehensive checks, contextual diagnostics
+or rollback on malformed input. They retain supplied references and can assign
+Connection owners before a later failure, matching the existing core order. Use
+Operations for checked authoring; this does not tighten legacy constructor/import
+name acceptance. Existing algorithm/adapter and transport checks remain where they
+were, and this feature does not standardize every model or Operation.
+
+Dataset-wide unique names/rule references, format dispatch, application metadata,
+files, UI and undo are outside these two workflows. Host code owns presentation
+and persistence; model methods still own runtime editing and queries.
 
 ## Aggregation interface
 

@@ -25,3 +25,5 @@ export { generateRules } from './operations/generateRules.js';
 export { loadAggregation } from './operations/loadAggregation.js';
 export { getValidSmartAttributes } from './operations/getValidSmartAttributes.js';
 export { createPartCatalog } from './operations/createPartCatalog.js';
+export { createPart } from './operations/createPart.js';
+export { createConnectionsFromPlanes } from './operations/createConnectionsFromPlanes.js';

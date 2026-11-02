@@ -24,6 +24,7 @@ Changes to browser rendering require browser checks in addition to core tests.
 
 - `src/core/`: model classes, technical utilities, host adapters and viewer.
 - `src/operations/`: host-independent domain workflows using core behavior.
+- `src/validation/`: explicit reusable input checks and workflow diagnostics, called by Operations.
 - `src/index.js`: public exports; internal adapters stay private.
 - `src/types/index.js`: JSDoc shapes, not runtime validation or declaration files.
 - `src/tests/`: behavior regressions and reference fixtures.
@@ -34,6 +35,46 @@ Preserve provenance/license notices. Use English source comments and concise JSD
 for purpose, inputs, defaults, results and limitations. Align core class structure
 with the corresponding GH Wasp module where practical. Distinguish JavaScript
 tests from native Rhino/Grasshopper measurements.
+
+## Validation responsibilities
+
+Keep core models and algorithms close to their GH-Wasp counterparts. Direct core
+constructors accept prepared inputs; they are not comprehensive validation or
+transaction boundaries. Retain upstream checks and necessary documented algorithm/
+host-adapter guards, but do not add bulk authoring scans to every constructor.
+Core must not import Operations or the workflow validation layer.
+
+Collect reusable workflow checks in `src/validation/`. Operations call them, apply
+component defaults/broadcasting, prepare ownership and invoke core. A future dataset
+preflight should reuse those checks. Validators and diagnostic utilities remain
+internal rather than creating another package-root API. Applications own UI/session
+controls, files and domain-specific product policy.
+
+The creation pilot returns `{ value, diagnostics }`, with severity/code/path/message
+issues, no partial result on error, and optional warnings on success. It validates
+before construction and copies caller-owned connections/geometry before core can
+assign owners. Construction failures or invalid computed results return no model.
+Existing core/Operation return conventions remain unchanged.
+
+Review pre-existing helpers as well as new code. Audit actual library/consumer uses
+before retaining a GH-derived interface. A GH deconstruction reader or a setter
+that only mirrors an exposed property does not need a JavaScript wrapper solely
+for symmetry. Remove unused redundant interfaces within an explicit scope, update
+callers/types/tests, and put migration guidance in RELEASE_NOTES. Runtime inspection,
+JSON serialization, input normalization and validation are different responsibilities.
+
+Review pre-existing helpers as well as new code. Distinguish transport conversion
+from validation: ID coercion belongs with serialization utilities and may be called
+by fromData, while authoring checks belong in the explicit validation layer. Domain
+algorithms and necessary unsupported-feature/runtime guards need separate decisions.
+
+Each slice must review its affected core against the upstream reference, place
+checks deliberately, remove duplicated workflow validation and preserve valid core
+behavior. Record retained/moved checks and document prepared-input assumptions.
+Test checked Operations/validators for malformed inputs and failed-input preservation,
+and use existing direct-core regressions for valid behavior/ownership. Do not require
+all direct calls to reject the same inputs or emit the same diagnostics. Unrelated
+models stay outside a slice; record rather than silently remove existing guards.
 
 ## Documentation
 
