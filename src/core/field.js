@@ -4,13 +4,14 @@
  */
 import * as THREE from 'three';
 import { Plane } from './plane.js';
-import { meshFromData, meshToData, copyMesh, assertPositiveRigidTransform } from './utilities.js';
+import { fieldInputsFromData, meshToData, copyMesh, assertPositiveRigidTransform } from './utilities.js';
 
 const worldPlane = () => new Plane(new THREE.Vector3(), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1));
 
 /** Regular scalar grid. Points, plane, values and boundary meshes are independently owned. */
 export class Field {
     /**
+     * Accepts prepared inputs; checked authoring belongs to Field Operations.
      * Points must follow X-fastest, then Y, then Z order on the supplied plane.
      * Values are baked samples; zero-valued boundary masks are not hard constraints.
      * @param {string|null} name
@@ -20,17 +21,9 @@ export class Field {
      * @param {Plane} [plane] Grid frame, with origin at the first sample
      * @param {number[]} [values=[]] Empty for an unpopulated grid
      * @param {THREE.Mesh[]} [boundaries=[]] Retained mesh metadata; not remasked
-     * @throws {Error} The grid, scalar values or frame is invalid/unsupported
+     * @throws {Error} Nonempty samples are invalid/unsupported
      */
     constructor(name, pts, count, resolution, plane = worldPlane(), values = [], boundaries = []) {
-        if (name !== null && (typeof name !== 'string' || !name.length)) throw new Error('Field name must be a nonempty string or null');
-        if (!Array.isArray(count) || count.length !== 3 || count.some(n => !Number.isSafeInteger(n) || n < 1)
-            || !Number.isSafeInteger(count.reduce((a, b) => a * b, 1))) throw new Error('Invalid Field XYZ counts');
-        if (!Number.isFinite(resolution) || resolution <= 0) throw new Error('Field resolution must be positive');
-        if (!(plane instanceof Plane)) throw new Error('Field requires a Plane');
-        if (!Array.isArray(pts) || pts.length !== count[0] * count[1] * count[2]
-            || pts.some(p => !p?.isVector3 || !p.toArray().every(Number.isFinite))) throw new Error('Field point/count mismatch');
-        if (!Array.isArray(boundaries) || boundaries.some(mesh => !mesh?.isMesh)) throw new Error('Field boundaries must be meshes');
         this.name = name;
         this.resolution = resolution;
         this.plane = plane.clone();
@@ -41,22 +34,13 @@ export class Field {
         this.is_tensor_field = false;
         this.revision = 0;
         this._extraData = {};
-        // GH-Wasp difference: reject inconsistent grids rather than sampling unrelated points.
-        const tolerance = Math.max(1, resolution * Math.max(...count)) * 1e-8;
-        for (let i = 0; i < this.pts.length; i++) {
-            const expected = this.pointAt(i % this.x_count, Math.floor(i / this.x_count) % this.y_count, Math.floor(i / (this.x_count * this.y_count)));
-            if (expected.distanceTo(this.pts[i]) > tolerance) throw new Error('Field points do not match its regular grid/plane');
-        }
-        if (!Array.isArray(values)) throw new Error('Field values must be an array');
         if (values.length) this.setValues(values);
     }
 
     /** @param {object} data GH Field record @returns {Field} Independent runtime model */
     static fromData(data) {
-        if (!Array.isArray(data?.pts) || data.pts.some(p => !Array.isArray(p) || p.length !== 3 || !p.every(Number.isFinite))) throw new Error('Invalid Field points');
-        if (!Array.isArray(data.values) || !Array.isArray(data.boundaries)) throw new Error('Invalid Field values/boundaries');
-        const field = new Field(data.name, data.pts.map(p => new THREE.Vector3(...p)), data.count, data.resolution,
-            Plane.fromData(data.plane), data.values, data.boundaries.map(meshFromData));
+        const { pts, plane, boundaries } = fieldInputsFromData(data);
+        const field = new Field(data.name, pts, data.count, data.resolution, plane, data.values, boundaries);
         const known = new Set(['name', 'pts', 'count', 'resolution', 'plane', 'values', 'boundaries']);
         field._extraData = globalThis.structuredClone(Object.fromEntries(Object.entries(data).filter(([key]) => !known.has(key))));
         return field;
@@ -69,8 +53,13 @@ export class Field {
             values: this.returnValuesList(), boundaries: this.boundaries.map(meshToData) };
     }
 
-    /** @returns {Field} Deep copy of geometry and transport metadata */
-    copy() { return Field.fromData(this.toData()); }
+    /** @returns {Field} Independent geometry/metadata; materials keep Three.js sharing semantics */
+    copy() {
+        const result = new Field(this.name, this.pts, this.returnCountVec(), this.resolution,
+            this.plane, this.returnValuesList(), this.boundaries);
+        result._extraData = globalThis.structuredClone(this._extraData);
+        return result;
+    }
 
     /** @returns {number[]} XYZ sample counts */
     returnCountVec() { return [this.x_count, this.y_count, this.z_count]; }
@@ -90,7 +79,10 @@ export class Field {
      */
     setValues(values, useBoundaries = false) {
         if (useBoundaries) throw new Error('Field boundary remasking is not implemented; import baked values');
-        if (!Array.isArray(values) || values.length !== this.pts.length || values.some(v => !Number.isFinite(v))) throw new Error('Field requires one finite scalar per point; tensor fields are not implemented');
+        if (!Array.isArray(values) || values.length !== this.pts.length) throw new Error('Field requires one finite scalar per point; tensor fields are not implemented');
+        for (let i = 0; i < values.length; i++) {
+            if (!Number.isFinite(values[i])) throw new Error('Field requires one finite scalar per point; tensor fields are not implemented');
+        }
         const next = [];
         for (let z = 0; z < this.z_count; z++) {
             next.push([]);
@@ -101,12 +93,6 @@ export class Field {
         }
         this.vals = next;
         this.revision++;
-    }
-
-    /** @internal Grid-index position; used to validate regular sampled data. */
-    pointAt(x, y, z) {
-        return this.plane.origin.clone().addScaledVector(this.plane.xaxis, x * this.resolution)
-            .addScaledVector(this.plane.yaxis, y * this.resolution).addScaledVector(this.plane.zaxis, z * this.resolution);
     }
 
     /** @internal Map model coordinates to sample coordinates, snapping roundoff at grid nodes. */

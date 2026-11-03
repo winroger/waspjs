@@ -37,3 +37,6 @@ export { createAdvancedPart } from './operations/createAdvancedPart.js';
 
 export { getAttributeValuesByName } from './operations/getAttributeValuesByName.js';
 export { filterPartsByName } from './operations/filterPartsByName.js';
+export { createFieldGrid } from './operations/createFieldGrid.js';
+export { createField } from './operations/createField.js';
+export { orientField } from './operations/orientField.js';

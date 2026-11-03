@@ -124,6 +124,12 @@ including rotated scalar grids, named channels and Full/Light continuation.
 These additions are not in published 0.3.10. See the
 [scalar Field contracts](REFERENCE.md#scalar-fields-unreleased-source).
 
+Checked `createFieldGrid`, `createField` and `orientField` Operations create bounded
+oriented grids, populate explicit scalar samples and map them between frames.
+They share the authoring diagnostics/validation layer and preserve supplied baked
+masks; boundary remasking remains unsupported. See the
+[Field workflow contracts](REFERENCE.md#checked-field-workflows).
+
 This source also temporarily omits explicitly typed `RhinoCommonObject` attribute
 values from runtime data and exports. Original input files remain unchanged.
 Other supported values in mixed attributes still move with their Parts.

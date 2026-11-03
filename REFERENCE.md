@@ -26,6 +26,7 @@ TypeScript declaration files and a runtime JSON-schema validator are not include
 | `createCollider`, `createAdvancedPart` | Unreleased checked collision geometry / supported AdvancedPart authoring |
 | `createRule`, `parseRule` | Unreleased directed rule authoring with base-reference validation |
 | `createAttribute`, `createSmartAttribute` | Unreleased checked typed/static attribute authoring |
+| `createFieldGrid`, `createField`, `orientField` | Unreleased checked scalar-grid authoring, population and frame orientation |
 | `loadAggregation` | Compact reconstruction with external base Parts and rules |
 | `meshToData`, `meshFromData`, `transformToData`, `transformFromData`, `PlaneToPlane`, `checkMeshesIntersection` | Geometry and transport utilities |
 | `Visualizer` | Browser-only Z-up viewer |
@@ -449,6 +450,64 @@ graphs are unsupported. Visibility and scene-parent transforms are excluded.
 
 ## Scalar Fields (unreleased source)
 
+### Checked Field workflows
+
+```js
+const gridResult = createFieldGrid({ boundaries: meshes, resolution: 1, plane });
+if (gridResult.value !== null) {
+  const grid = gridResult.value;
+  const result = createField({
+    grid, name: 'gradient', values: grid.pts.map(p => p.x),
+  });
+  console.log(result.diagnostics); // Includes a warning that boundaries are not remasked.
+  if (result.value !== null) {
+    const moved = orientField({ field: result.value, targetPlane });
+    console.log(moved.value?.toData());
+  }
+}
+```
+
+All three return `{ value, diagnostics }`, with null on errors and optional warnings
+on success, using the shared [checked-result convention](#shared-creation-workflows-unreleased-source).
+They accept runtime models/Three.js instances from the same compatible installation,
+reject unknown options, validate before copying, and preserve source inputs on failure.
+Reusable workflow checks live in `src/validation/fields.js`; they are internal.
+
+| Operation | Options/defaults | Behavior |
+| --- | --- | --- |
+| `createFieldGrid` | `{ boundaries, resolution?, plane?, maxSamples=1000000 }` | Nonempty triangle meshes define combined bounds in the supplied right-handed Plane (null/omitted: WorldXY). Local mesh placement is included; scene parents are excluded. Returns an independent unpopulated Field named null; inspect its `pts` directly. |
+| `createField` | `{ grid, values, name='field', useBoundaries=false, maxSamples=1000000 }` | Copy a runtime scalar grid and replace its samples. Null/omitted name uses `field`; authored names are nonempty without `_`, `\|`, `>` or spaces. Exactly one finite scalar per point is required. Previously populated templates are allowed. |
+| `orientField` | `{ field, targetPlane, maxSamples=1000000 }` | Map the source grid frame to a required canonical right-handed target Plane, including rotation/translation. Returns independent geometry/metadata with identical sample order, values and spacing. Empty grids are allowed. |
+
+Grid points are X-fastest, then Y, then Z. The grid frame origin moves to the minimum
+corner of the oriented bounds. Counts are `ceil(span / resolution) + 1`; near-integral
+ratios within 128 machine epsilons are snapped before rounding, avoiding spurious
+extra nodes from rotated-frame roundoff. Nonintegral spans extend to the next node.
+Null/omitted resolution uses GH's oriented X extent / 10 and emits
+`default_resolution`. A zero X extent needs explicit positive resolution. Explicit
+spacing supports planar, linear and point bounds, with count one on collapsed axes.
+Open/degenerate meshes may define bounds; no watertightness or containment is inferred.
+
+Positive safe counts/product and `maxSamples` are checked before point allocation or
+runtime copying. The default cap is **1,000,000 samples**; supply a positive safe
+integer no greater than 2³²−1 to change it. This is a sample-allocation policy, not an
+exact byte limit or a boundary-buffer size limit. Imports do not inherit this creator
+cap. Mutable template points/frame/XYZ sample nesting, finite scalar values, geometry,
+unknown finite JSON metadata and scalar-only support are rechecked on workflow calls.
+
+Boundary meshes and supplied samples are retained unchanged by population.
+`boundaries_not_remasked` warns when meshes are present; `useBoundaries: true` returns
+`unsupported_remasking`. Unlike GH's Field component, these workflows do not calculate
+inside/outside masks. Supply baked masks explicitly; zero scores remain valid samples,
+not hard constraints. Orientation moves boundary meshes without remasking and does
+not use GH's diagonal-sign heuristic for normal flips. Tensor values, modes/catalog
+combinations and constraints gain no additional support.
+
+Use Aggregation's existing constructor/methods for growth and editing; these workflows
+introduce no global reset state, second assembly owner or aliases for its methods.
+
+### Runtime model and growth
+
 ```js
 const field = Field.fromData(fieldData);
 const assembly = new Aggregation('Field growth', parts, rules, 42, 0, null, [field]);
@@ -457,12 +516,18 @@ assembly.aggregate_field(10); // Try to add ten Parts, including a seed when emp
 
 `new Field(name, points, count, resolution, plane, values = [], boundaries = [])`
 accepts Vector3 sample points, positive integer XYZ counts, positive spacing and a
-Plane. The default plane is WorldXY. Sample positions must match the regular grid:
+Plane as prepared inputs. The default plane is WorldXY. Sample positions must match the regular grid:
 X varies fastest, then Y, then Z. The plane origin is the first sample. Constructor
 inputs and `fromData` records are copied independently, including boundary meshes.
 Unknown Field envelope metadata is preserved. `toData`, `copy` and positive-rigid
 `transform` return independent data/models. Values and resolution stay unchanged
 on rigid transformation; boundary meshes move without remasking.
+Runtime copies preserve independent geometry buffers and Three.js material sharing
+without a transport roundtrip. Direct constructors do not perform comprehensive
+authoring/grid checks; use the checked workflows for creation and `fromData` for
+serialized records. The reader checks finite regular-grid data separately, without
+applying authoring name restrictions or sample caps. Runtime scalar-replacement,
+sampling bounds/empty-grid and positive-rigid transform guards remain model behavior.
 
 `returnCountVec`, `returnPtsList` and `returnValuesList` return independent arrays.
 `setValues(values)` atomically replaces one finite scalar per point and increments
@@ -503,7 +568,7 @@ does not imply that a requested batch will finish. Compact export with Fields
 throws rather than dropping them.
 
 Boundary meshes and baked zero values are preserved. Zero scores are allowed;
-a Field mask is not a hard Mesh constraint. Boundary factories/remasking, global
+a Field mask is not a hard Mesh constraint. Boundary remasking, global
 constraints, Field growth in other modes and Field+catalog combinations remain
 unsupported. Imported additional opaque native attributes follow the temporary
 omission policy above. Native comparison covers the small scalar/rotated-grid

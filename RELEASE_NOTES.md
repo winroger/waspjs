@@ -4,6 +4,12 @@
 
 ### New features
 
+- Add checked `createFieldGrid`, `createField` and `orientField` workflows: oriented
+  mesh bounds, GH resolution/name defaults, configurable allocation caps, explicit
+  finite scalar samples and frame orientation. Results use `{ value, diagnostics }`.
+  Boundaries are retained without remasking, with a population warning; remasking
+  requests and tensors fail explicitly. Growth stays on Aggregation.
+
 - Add checked `getAttributeValuesByName` and `filterPartsByName` runtime queries.
   Attribute lookup uses last-match selection, reports duplicates and distinguishes
   missing from present-empty values while returning independent JSON snapshots.
@@ -31,6 +37,15 @@
   Catalog combinations, boundary remasking and other Field modes remain rejected.
 
 ### Behavior changes
+
+- Field constructors now accept prepared grids without bulk authoring scans.
+  Use the new Field Operations for checked authoring or `Field.fromData` for records;
+  serialized regular-grid rejection remains explicit in transport helpers. Runtime
+  scalar replacement, sampling/empty-grid and positive-rigid guards remain.
+  Sparse scalar arrays now fail instead of retaining holes. Runtime Field copies
+  preserve buffer precision/material sharing without a JSON roundtrip. Remove unused
+  internal `pointAt`; inspect `pts[index]` for existing samples. No valid prepared
+  constructor signature or transport field changes are required.
 
 - Collect existing getValidSmartAttributes argument validation in explicit query
   validators. Keep its throwing signature, nested arrays, first-match SmartAttribute
