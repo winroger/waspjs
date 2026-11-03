@@ -2,15 +2,15 @@
  * WaspJS — minimal Z-up Three.js browser viewer.
  * JS-specific host layer; requires DOM/WebGL and is not a GH core class.
  */
+
 import * as THREE from 'three';
 import * as CameraControlsModule from 'camera-controls';
 
-const CameraControls =
-  CameraControlsModule.default?.default?.install
-    ? CameraControlsModule.default.default
-    : CameraControlsModule.default?.install
-      ? CameraControlsModule.default
-      : CameraControlsModule;
+const CameraControls = CameraControlsModule.default?.default?.install
+  ? CameraControlsModule.default.default
+  : CameraControlsModule.default?.install
+    ? CameraControlsModule.default
+    : CameraControlsModule;
 
 CameraControls.install({ THREE });
 
@@ -44,7 +44,10 @@ export class Visualizer {
     }
 
     this.width = Math.max(this.parentContainer.clientWidth || this.container.clientWidth || 1, 1);
-    this.height = Math.max(this.parentContainer.clientHeight || this.container.clientHeight || 1, 1);
+    this.height = Math.max(
+      this.parentContainer.clientHeight || this.container.clientHeight || 1,
+      1
+    );
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(75, this.width / this.height, 0.1, 5000);
@@ -97,7 +100,7 @@ export class Visualizer {
     const gridHelper = new THREE.GridHelper(100, 9);
     gridHelper.rotation.x = Math.PI / 2; // Rotate by 90 degrees on the x-axis
     const axesHelper = new THREE.AxesHelper(10); // Adjust the size as needed
-    axesHelper.rotation.x = Math.PI / 2; 
+    axesHelper.rotation.x = Math.PI / 2;
     this.scene.add(gridHelper);
     this.scene.add(axesHelper);
   }
@@ -123,8 +126,14 @@ export class Visualizer {
   onWindowResize() {
     if (!this.camera || !this.renderer || !this.parentContainer || !this.container) return;
 
-    const newWidth = Math.max(this.parentContainer.clientWidth || this.container.clientWidth || 1, 1);
-    const newHeight = Math.max(this.parentContainer.clientHeight || this.container.clientHeight || 1, 1);
+    const newWidth = Math.max(
+      this.parentContainer.clientWidth || this.container.clientWidth || 1,
+      1
+    );
+    const newHeight = Math.max(
+      this.parentContainer.clientHeight || this.container.clientHeight || 1,
+      1
+    );
     this.camera.aspect = newWidth / newHeight;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(newWidth, newHeight);

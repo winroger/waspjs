@@ -21,8 +21,9 @@
     "test": "vitest --run",
     "test:watch": "vitest watch",
     "lint": "eslint \"src/**/*.js\"",
-    "format": "prettier -w .",
-    "prepack": "npm run build"
+    "format": "prettier --write \"src/**/*.js\" \"*.config.js\" README.md REFERENCE.md CONTRIBUTING.md ARCHITECTURE.md RELEASE_NOTES.md package.json .prettierrc",
+    "prepack": "npm run build",
+    "format:check": "prettier --check \"src/**/*.js\" \"*.config.js\" README.md REFERENCE.md CONTRIBUTING.md ARCHITECTURE.md RELEASE_NOTES.md package.json .prettierrc"
   },
   "repository": {
     "type": "git",

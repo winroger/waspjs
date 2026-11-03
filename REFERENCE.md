@@ -10,26 +10,26 @@ Import from `webwaspjs` with ESM or `require('webwaspjs')` with CommonJS.
 Package subpath imports are not exposed. Source JSDoc supplies editor information;
 TypeScript declaration files and a runtime JSON-schema validator are not included.
 
-| Export | Purpose |
-| --- | --- |
-| `Aggregation` | Construct, load, inspect and edit an assembly |
-| `Field` | Scalar regular-grid model and transport |
-| `Part`, `AdvancedPart`, `Connection`, `Plane`, `Collider`, `Rule` | Parts and attachment model |
-| `Graph` | Sequence topology and geometric contact-graph queries |
-| `Attribute`, `SmartAttribute`, `getValidSmartAttributes` | Typed attributes and validity queries |
-| `getAttributeValuesByName`, `filterPartsByName` | Checked runtime-model semantic queries |
-| `PartCatalog`, `createPartCatalog` | Inventory counts or selection weights |
-| `generateRules` | Directed connection-rule generation |
-| `createPart`, `createConnectionsFromPlanes` | Checked basic Part/connection authoring |
-| `createCollider`, `createAdvancedPart` | Checked collision geometry / supported AdvancedPart authoring |
-| `createRule`, `parseRule` | Directed rule authoring with base-reference validation |
-| `createAttribute`, `createSmartAttribute` | Checked typed/static attribute authoring |
-| `createFieldGrid`, `createField`, `orientField` | Checked scalar-grid authoring, population and frame orientation |
-| `loadAggregation` | Compact reconstruction with external base Parts and rules |
-| `preflightDataset`, `importAggregation` | Runtime producer checks and checked explicit core/compact import |
-| `meshToData`, `meshFromData`, `transformToData`, `transformFromData`, `PlaneToPlane`, `checkMeshesIntersection` | Geometry and transport utilities |
-| `Visualizer` | Browser-only Z-up viewer |
-| `types` | Empty runtime object; JSDoc shapes are comments |
+| Export                                                                                                          | Purpose                                                          |
+| --------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `Aggregation`                                                                                                   | Construct, load, inspect and edit an assembly                    |
+| `Field`                                                                                                         | Scalar regular-grid model and transport                          |
+| `Part`, `AdvancedPart`, `Connection`, `Plane`, `Collider`, `Rule`                                               | Parts and attachment model                                       |
+| `Graph`                                                                                                         | Sequence topology and geometric contact-graph queries            |
+| `Attribute`, `SmartAttribute`, `getValidSmartAttributes`                                                        | Typed attributes and validity queries                            |
+| `getAttributeValuesByName`, `filterPartsByName`                                                                 | Checked runtime-model semantic queries                           |
+| `PartCatalog`, `createPartCatalog`                                                                              | Inventory counts or selection weights                            |
+| `generateRules`                                                                                                 | Directed connection-rule generation                              |
+| `createPart`, `createConnectionsFromPlanes`                                                                     | Checked basic Part/connection authoring                          |
+| `createCollider`, `createAdvancedPart`                                                                          | Checked collision geometry / supported AdvancedPart authoring    |
+| `createRule`, `parseRule`                                                                                       | Directed rule authoring with base-reference validation           |
+| `createAttribute`, `createSmartAttribute`                                                                       | Checked typed/static attribute authoring                         |
+| `createFieldGrid`, `createField`, `orientField`                                                                 | Checked scalar-grid authoring, population and frame orientation  |
+| `loadAggregation`                                                                                               | Compact reconstruction with external base Parts and rules        |
+| `preflightDataset`, `importAggregation`                                                                         | Runtime producer checks and checked explicit core/compact import |
+| `meshToData`, `meshFromData`, `transformToData`, `transformFromData`, `planeToPlane`, `checkMeshesIntersection` | Geometry and transport utilities                                 |
+| `Visualizer`                                                                                                    | Browser-only Z-up viewer                                         |
+| `types`                                                                                                         | Empty runtime object; JSDoc shapes are comments                  |
 
 Core classes own model behavior. Operations provide host-independent workflows,
 including rule generation, compact loading and SmartAttribute queries. Internal
@@ -47,8 +47,12 @@ are internal; the composed dataset preflight is described
 const connections = createConnectionsFromPlanes({ planes, types: ['end'] });
 if (connections.value !== null) {
   const result = createPart({
-    name: 'Block', geometry: mesh, connections: connections.value,
-    collider: colliderMesh, attributes: [], tolerance: 0.002,
+    name: 'Block',
+    geometry: mesh,
+    connections: connections.value,
+    collider: colliderMesh,
+    attributes: [],
+    tolerance: 0.002,
   });
   console.log(result.diagnostics);
   if (result.value !== null) console.log(result.value.toData());
@@ -60,8 +64,8 @@ accompany a valid result. Every diagnostic carries `severity` (`error` or `warni
 `code`, `path` and `message`. Paths are relative to the options object, such as
 `planes[1].xaxis` or `connections[0].type`; an empty path refers to the operation as
 a whole. Independent input issues are collected; invalid prerequisites prevent
-dependent reference checks and construction. Unexpected construction failures also
-yield no result. Unknown option keys are rejected. Objects with arbitrary overriding getters/methods are outside this
+dependent reference checks and construction. Known model/construction guards also yield no result. Unexpected programming errors
+and arbitrary host overrides propagate; they are not converted to input diagnostics. Unknown option keys are rejected. Objects with arbitrary overriding getters/methods are outside this
 workflow contract.
 
 `createConnectionsFromPlanes({ planes, types = [] })` requires a nonempty array of
@@ -117,14 +121,14 @@ independent inputs. Validators remain internal. Existing core/transport behavior
 not replaced by these authoring policies. Actual runtime instances use the same
 compatible Three.js/package installation; no application mode is enabled implicitly.
 
-| Operation | Options and defaults | Contract |
-| --- | --- | --- |
-| `createCollider` | `{ geometry, multiple=false, checkAll=false, connections=[] }`; null flags use defaults | Nonempty triangle meshes; nonempty associated connections match mesh count. Copies buffers/frames; triangle count above 1000 warns. |
-| `createRule` | `{ partA, connectionA, partB, connectionB, parts, active=true }` | Required base definitions resolve each name exactly once and each nonnegative safe integer connection ID. Existing legacy names can be referenced. Active is stored metadata. |
-| `parseRule` | `{ text, parts, active=true }` | Complete `A|0_B|1` syntax; validates through createRule. Rejects graph sequences, trailing text/newlines and delimiter-containing names. Derived endpoint diagnostics use `text.partA` etc. |
-| `createAttribute` | `{ name, values, transformable=false }`; null flag defaults false | Nonempty name/values, supported typed geometry when transformable, finite JSON when static. Attribute names can contain underscores/dots. Raw native values are rejected. |
-| `createSmartAttribute` | Attribute options plus `{ connections=[], connMask=[] }` | Assigned nonnegative runtime Part Connection IDs and exactly one -1/0/1 mask per connection. Empty conditions warn but produce a value; unassigned ID -1 is rejected. Values and stored frames are independent. |
-| `createAdvancedPart` | Basic Part options plus `{ additionalCollider=null, field=null, supports=[], subParts=[], adjacencyConstraints=[], orientationConstraints=[] }` | Primary collider required; optional additional Collider/mesh is copied. Collections must be empty. Field is null/nonempty channel-name metadata. No constraint/hierarchy implementation or automatic collider generation. |
+| Operation              | Options and defaults                                                                                                                            | Contract                                                                                                                                                                                                                  |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createCollider`       | `{ geometry, multiple=false, checkAll=false, connections=[] }`; null flags use defaults                                                         | Nonempty triangle meshes; nonempty associated connections match mesh count. Copies buffers/frames; triangle count above 1000 warns.                                                                                       |
+| `createRule`           | `{ partA, connectionA, partB, connectionB, parts, active=true }`                                                                                | Required base definitions resolve each name exactly once and each nonnegative safe integer connection ID. Existing legacy names can be referenced. Active is stored metadata.                                             |
+| `parseRule`            | `{ text, parts, active=true }`                                                                                                                  | Complete `A\|0_B\|1` syntax; validates through createRule. Rejects graph sequences, trailing text/newlines and delimiter-containing names. Derived endpoint diagnostics use `text.partA` etc.                             |
+| `createAttribute`      | `{ name, values, transformable=false }`; null flag defaults false                                                                               | Nonempty name/values, supported typed geometry when transformable, finite JSON when static. Attribute names can contain underscores/dots. Raw native values are rejected.                                                 |
+| `createSmartAttribute` | Attribute options plus `{ connections=[], connMask=[] }`                                                                                        | Assigned nonnegative runtime Part Connection IDs and exactly one -1/0/1 mask per connection. Empty conditions warn but produce a value; unassigned ID -1 is rejected. Values and stored frames are independent.           |
+| `createAdvancedPart`   | Basic Part options plus `{ additionalCollider=null, field=null, supports=[], subParts=[], adjacencyConstraints=[], orientationConstraints=[] }` | Primary collider required; optional additional Collider/mesh is copied. Collections must be empty. Field is null/nonempty channel-name metadata. No constraint/hierarchy implementation or automatic collider generation. |
 
 Declared typed values follow existing transform rules; static opaque finite JSON is
 preserved. Inputs are not repaired, downgraded or modified on failed creation.
@@ -133,13 +137,10 @@ new reflection/offset parity is claimed. AdvancedPart delegates base preparation
 the checked Part workflow, then constructs the supported subclass using independent
 inputs. Independent warnings/errors remain visible in the result.
 
-`generateRules` and positional `createPartCatalog` retain their existing return
-shapes (Rule array / PartCatalog) and throwing behavior. Their input validation is
-now explicit: errors carry `code`, `path` and `diagnostics` without requiring a new
-result wrapper. Generator flags are boolean or null/default; directed type grammar
-contains exactly one `>` (empty type names are allowed). Catalog amount broadcasting
-and null defaults remain unchanged. Malformed generator lists/grammar are rejected
-explicitly rather than producing incidental failures or truncated interpretations.
+`generateRules` and positional `createPartCatalog` return `{ value, diagnostics }`,
+like all exported Operations. Rule generation returns a Rule array as its value;
+catalog creation returns a PartCatalog. Malformed lists, flags and grammar return
+null with contextual errors; valid defaults, null flags and broadcasting remain.
 
 PartCatalog constructor uses prepared list inputs. Creation list/count checks live
 in its Operation validators; serialized list/name/flag checks are a separate internal
@@ -202,92 +203,99 @@ arrays produce empty masks with warnings for requested names. This deliberately
 differs from GH's missing-input UI warnings. Invalid/sparse source-Part or requested-name lists give no partial result. Custom throwing getters/overridden runtime methods are outside the
 input contract. Caller input is unchanged by ordinary query validation/execution.
 
-The older `getValidSmartAttributes(aggregation, ids, tolerance)` keeps its throwing
-signature, nested-array result and **first** matching SmartAttribute behavior,
-including geometric availability checks. Its argument checks now live in explicit
-query validators and thrown input errors carry code/path/diagnostics. Empty/sparse
-name lists, invalid aggregation shape and bad tolerance fail explicitly. Its
-valid named/mask/geometry behavior and duplicate-name ordering remain unchanged.
-A generic value lookup neither evaluates SmartAttribute validity nor replaces
-application-specific dictionary/module/unit validation.
+`getValidSmartAttributes(aggregation, names, tolerance)` returns the same checked
+result shape. Its value is the nested typed-value array; its first-match SmartAttribute
+selection and geometric semantics remain distinct from generic attribute lookup.
+Malformed names, masks and query prerequisites return diagnostics. Runtime model
+objects must be prepared; arbitrary throwing overrides are outside the input contract.
+
+## Result and error policy
+
+All exported Operations and fallible assembly actions return `{ value, diagnostics }`.
+Each diagnostic has `severity`, `code`, `path` and `message`. Expected input/domain
+failure returns null with error diagnostics. Successful values may carry warnings.
+No public unwrap helper or second command facade is required.
+
+Constructors, copy/transform, model configuration, geometry primitives, sampling and
+unvalidated `fromData`/`toData` methods are technical APIs for prepared inputs. They
+return models/data or void directly and throw for invalid/unsupported prepared state.
+Pure getters and predicates likewise return direct values. Known model guards carry
+codes. Unexpected programming errors, arbitrary overriding getters/methods and host
+callback exceptions propagate, rather than being blanket-caught as input errors.
+Checked Operations are the boundary for ordinary application input.
 
 ## Aggregation interface
 
 ```js
-new Aggregation(name, baseParts, rules, seed = null, mode = 0, catalog = null, fields = []);
+new Aggregation(name, baseParts, rules, (seed = null), (mode = 0), (catalog = null), (fields = []));
 const aggregation = Aggregation.fromData(coreData);
 ```
 
-`Aggregation.fromData()` accepts supported Full/Light core data and throws for
-invalid or unsupported state. Instance methods require an Aggregation object.
+Aggregation is the single owner of assembly IDs, parenting, graph, occupancy,
+inventory and derived Field queues. Runtime names are camelCase; transport records
+keep their wire field names. Constructors/direct decoding use prepared inputs;
+`importAggregation` is the checked serialized-input boundary.
 
-| Method | Contract |
-| --- | --- |
-| `getParts()` | Live array of placed Parts |
-| `getBaseParts()` | New array of reusable definitions, in object-value order; Part objects are live references |
-| `getOpenConnections()` | Active slots across placed Parts |
-| `getOpenConnectionsForPart(id)` | Active slots on one placed Part; unknown ID returns `[]` |
-| `getValidPlacementsForPart(name)` | Candidates for a base Part across the assembly |
-| `getValidPlacementsAtParent(name, parentId)` | Candidates at one parent's active slots |
-| `getValidPlacementsAtConnection(name, parentId, connectionId)` | Candidates at one active slot |
-| `placeFirstPart(name)` | Place a named seed in an empty assembly |
-| `placePartAtConnection(parentId, connectionId, name, connectionBId)` | Apply an explicit attachment |
-| `setActivePartTypes(names)` | Restrict random growth; `null`/`undefined` permits all base types |
-| `aggregate_rnd(count)` | Attempt to add `count` additional Parts |
-| `aggregate_field(count)` | Add Parts using scalar Field priority, Mode 0 without catalog |
-| `getFields()` | New array of live Field models in configuration order |
-| `recomputeAggregationQueue()` | Rebuild Field candidates from current active slots/rules |
-| `computeNextWithField(part)` | Append scored candidates at a registered placed Part |
-| `removePartFromAggregation(id)` | Remove a Part and its dependent descendants |
-| `toData(includeGeometry = true)` | Export Full or Light core data |
-| `toFileData()` | Export compact data requiring external bases and rules |
+| Method                                                                                   | Value/contract                                                                                     |
+| ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `getParts()`                                                                             | Direct live `aggregatedParts` array                                                                |
+| `getBaseParts()`                                                                         | New array of live reusable definitions                                                             |
+| `getFields()`                                                                            | New array of live Field models                                                                     |
+| `getOpenConnections()`, `getOpenConnectionsForPart(id)`                                  | Direct new arrays; unknown ID gives an empty array                                                 |
+| `getValidPlacementsForPart(name)`                                                        | Direct candidate array across the assembly                                                         |
+| `getValidPlacementsAtParent(name, id)`, `getValidPlacementsAtConnection(name, id, slot)` | Direct candidates in the requested scope only                                                      |
+| `placeFirstPart(name)`                                                                   | Checked result whose value is the registered seed Part                                             |
+| `placePartAtConnection(parentId, slot, name, childSlot)`                                 | Checked result whose value is the registered attachment                                            |
+| `addFirstPartToAggregation()`, `addPartToAggregation()`                                  | Checked result whose value is one randomly selected registered Part                                |
+| `aggregateRandom(count)`                                                                 | Checked GrowthProgress: additional requested/added counts, completed, reason                       |
+| `aggregateField(count)`                                                                  | Same GrowthProgress; scalar Mode 0 without inventory                                               |
+| `removePartFromAggregation(id)`                                                          | Checked result whose value is the actual removed Part array                                        |
+| `modifyParts(target, viewer)`                                                            | Promise of checked AdjustmentProgress: target, count, added/removed Part arrays, completed, reason |
+| `setActivePartTypes(names)`                                                              | Direct configuration; null/undefined permits all types                                             |
+| `recomputeAggregationQueue()`, `computeNextWithField(part)`                              | Direct prepared-model queue maintenance                                                            |
+| `toData(includeGeometry = true)`, `toFileData()`                                         | Direct Full/Light or compact transport; unsupported export throws                                  |
 
-Base definitions, placed instances and PartCatalog inventory are separate objects.
-Part IDs support numbers and strings and use exact matching. Connection indices
-are numeric. Whole integer-string IDs in imported Part state are normalized to
-numbers; identifiers such as `42-beam` keep their complete value.
+Growth requires a nonnegative safe integer count; invalid counts return null with
+`invalid_count`. Normal inability to finish a batch retains its successful prefix
+and returns a non-null progress value with `completed: false`. Its `reason` and warning
+code identify `no_available_part`, `no_valid_placement`, `id_exhausted` or the Field
+`attempt_limit`. Missing/unpopulated Fields and unsupported Field combinations return
+error diagnostics. A known model guard before any growth also returns null/error diagnostics; if a batch has already registered Parts, it reports that progress with the guard code as its warning/reason. Zero work is complete where the required model prerequisites hold.
 
-Both connection queries return new result and rules arrays with live Plane and
-Rule references. `active_connections` chooses slots; `active_rules` chooses rule
-indices. A slot with no active rules can still appear. Inspection does not prune
-state or perform a fresh collision test.
+Placement failures use error codes such as `unknown_part`, `unknown_parent`,
+`inactive_connection`, `no_matching_rule`, `unavailable_part`, `collision`,
+`not_empty` and `id_exhausted`. Expected model guards return their coded diagnostic;
+unexpected defects still throw. The seed bypasses subsequent-placement collision checks.
 
-Placement queries preserve parent/slot/active-rule order and evaluate only their
-requested scope. They return independent transformed candidate Parts and matrices,
-with `parentPartId`, `connectionId`, `partName`, `connectionBId` and `ruleIndex`.
-The rule index refers to the complete connection rule table. Previews do not
-consume inventory. Confirm a candidate using its attachment identifiers; preview
-objects are not registered Parts. The random type filter does not restrict explicit
-placement queries.
+Connection queries return new result/rule arrays with live Plane/Rule references.
+`activeConnections` chooses slots; `activeRules` chooses rule indices. A slot without
+usable rules can still appear; inspection does not prune or recheck collisions.
+Previews preserve scope and parent/slot/rule order. Each owns an independent transformed
+Part and matrix and carries parentPartId, connectionId, partName, connectionBId and
+ruleIndex. It is not registered and consumes no inventory. Confirm using attachment
+identifiers. Active type filtering affects random/Field growth, not explicit previews.
 
-Explicit placement returns `{success, part?, error?}`. Invalid or unsupported data
-can also throw. The first seed bypasses the subsequent placement collision checks.
-`aggregate_rnd()` returns `true` or a failure message when growth stops short;
-`addPartToAggregation()` returns a boolean. Inspect the actual placed count.
+Base definitions, placed Parts and PartCatalog inventory are different roles. Part
+IDs support safe numbers and nonempty strings with exact matching. Whole integer-string
+IDs in imported state normalize to numbers; names such as `42-beam` stay textual.
+Connection indices are numeric. New IDs increase in the live instance; the last safe
+integer can be assigned once. Later allocation stops before random draws, stock,
+registered state or Field queue edits. Surviving maximum IDs still load/export.
+Removal does not rewind the live counter. Import derives the counter from surviving
+numeric IDs; deleted-ID history is outside persistence.
 
-Removal returns a boolean, records removed Parts in `removed_parts`, removes
-incident graph edges and restores freed surviving-parent slots. Unrelated branches,
-surviving IDs and the live placed-array reference are retained. IDs increase within
-the instance; import computes the next ID from surviving numeric IDs. Deleted-ID
-history is not serialized.
+Removal follows parent links through dependent descendants, preserves unrelated
+branches and the live array, refunds registered stock, removes graph edges and
+reopens surviving-parent slots. Its value is a new array of removed Part references;
+`removedParts` also records that edit. Unknown IDs return null with `unknown_part`.
 
-New numeric IDs must be safe integers. The last safe ID (`Number.MAX_SAFE_INTEGER`)
-can be assigned once; later allocation is exhausted. Existing assemblies with that
-surviving ID still load and can be inspected/exported. Explicit placement returns
-`{ success: false, error: 'Part ID range exhausted' }`, single random additions return
-`false`, and random/Field batches return their usual stopped-growth message.
-Rejected allocation does not draw random values, consume inventory, change registered
-state or rebuild/pop Field queues. Earlier successful additions in a batch remain.
-Removal does not rewind the live ID counter, even after removing every Part.
-
-`modifyParts(target, viewer)` asynchronously adjusts toward a total count and
-updates the supplied viewer after edits. It requires a viewer when an edit succeeds,
-may stop below the target, and resolves without a count. Direct model operations
-do not update viewers automatically. Shrinking selects the last leaf in current
-sequence order using parent links, so imported child-before-parent ordering does
-not remove ancestors below the target count. The viewer receives the actual removed
-Parts after each successful model removal; a rejected model removal does not first
-remove a viewer entity. This is not rollback for exceptions thrown by viewer callbacks.
+Target adjustment chooses the last leaf in current sequence order when shrinking,
+so reordered imports cannot accidentally delete ancestors below target. It returns
+actual progress; a stopped adjustment has a non-null value and warning/reason.
+Viewer callbacks receive successful edits only. A failed model removal leaves its
+viewer entity in place. Callbacks are required when edits succeed and do not provide
+rollback if the host callback itself throws. Ordinary model actions do not update
+viewers automatically; UI, history and undo remain host concerns.
 
 ## Dataset preflight and explicit import
 
@@ -310,7 +318,11 @@ const loaded = importAggregation({ format: 'core', data: parsedFullOrLight });
 if (loaded.value !== null) console.log(loaded.value.getParts());
 
 const compact = importAggregation({
-  format: 'compact', data: parsedCompact, baseParts: parts, rules, seed: 42,
+  format: 'compact',
+  data: parsedCompact,
+  baseParts: parts,
+  rules,
+  seed: 42,
 });
 ```
 
@@ -386,7 +398,7 @@ issues carry record-relative paths such as `data.parts[1].connections[0].plane`.
 Compact imports require explicit runtime `baseParts` and `rules` arrays; base names
 must be unique and references resolve. Optional finite numeric seed defaults to null;
 null/omitted positive connection-match tolerance defaults to 0.002 model units.
-`loadAggregation` performs numeric-ID ordering, positive-rigid reconstruction and
+`loadAggregation` returns a checked result and performs numeric-ID ordering, positive-rigid reconstruction and
 unique parent-connection recovery. Unsupported constrained/AdvancedPart placed
 records, missing bases or ambiguous matches fail. External source definitions and
 input records are unchanged even if later reconstruction fails. Legacy compact ID
@@ -410,7 +422,7 @@ package-root exports. No automatic application migration is performed.
 
 For contextual diagnostics and explicit format selection, use the checked
 [import workflow](#dataset-preflight-and-explicit-import).
-The direct readers below retain their established return/throw conventions.
+Direct model readers use the prepared-input/throwing category; Operations use checked results.
 
 Full `aggregation.toData()` includes placed display geometry and colliders in
 assembly coordinates. Placement is baked into exported vertices without mutating
@@ -431,7 +443,7 @@ included in their placed coordinates in both variants.
 The compact format is distinct. `loadAggregation(compactData, baseParts, rules,
 seed = null, tolerance = 0.002)` reconstructs it using external bases/rules.
 It supports unconstrained Parts with positive rigid transforms and unique matching
-connection frames. Missing or ambiguous connections throw. Numeric IDs are sorted;
+connection frames. Missing or ambiguous connections give null with diagnostics in the checked compact workflow. Numeric IDs are sorted;
 string IDs sort afterwards. It reconstructs the sequence graph but does not carry
 instance attributes, inventory or a random cursor. Compact AdvancedPart loading
 and exporting compact state with inventory are rejected.
@@ -445,8 +457,16 @@ complete geometric or engineering validation of an existing assembly.
 ## Parts and geometry ownership
 
 ```js
-new Part(name, mesh, connections, collider = null, attributes,
-    dim = null, id = null, field = null);
+new Part(
+  name,
+  mesh,
+  connections,
+  (collider = null),
+  attributes,
+  (dim = null),
+  (id = null),
+  (field = null)
+);
 ```
 
 Construction retains the supplied mesh/collider and Connection objects. It assigns
@@ -505,9 +525,14 @@ coordinate-system handedness.
 ## Rules and manual placement
 
 ```js
-generateRules(parts, selfPart = true, selfConnection = true,
-    useTypes = false, grammar = []);
-new Rule(partA, connectionA, partB, connectionB, active = true);
+generateRules(
+  parts,
+  (selfPart = true),
+  (selfConnection = true),
+  (useTypes = false),
+  (grammar = [])
+);
+new Rule(partA, connectionA, partB, connectionB, (active = true));
 ```
 
 Explicit null generator flags use the stated defaults. Disabling `selfPart`
@@ -523,7 +548,7 @@ matching checked import; explicit `false` is preserved. Checked import rejects o
 nonboolean flags; the direct reader retains its prepared/legacy input contract.
 `Rule.active` is metadata: setting it false does not
 remove an entry from selection. Control usable indices through
-`Connection.active_rules`. Manual placement, candidate queries and random growth
+`Connection.activeRules`. Manual placement, candidate queries and random growth
 use that state. Editing a connection-query result's rules array does not change
 the underlying table.
 
@@ -544,12 +569,12 @@ and extra JSON fields. Nested/static values are independently copied.
 
 Declared transformable geometry follows positive rigid placement:
 
-| Type | Payload |
-| --- | --- |
-| `Point` | `[x, y, z]` |
-| `Line` | `{ from: [x, y, z], to: [x, y, z] }` |
-| `Plane` | Origin/X/Y, optional redundant Z |
-| `Mesh` | Vertex/face JSON |
+| Type    | Payload                              |
+| ------- | ------------------------------------ |
+| `Point` | `[x, y, z]`                          |
+| `Line`  | `{ from: [x, y, z], to: [x, y, z] }` |
+| `Plane` | Origin/X/Y, optional redundant Z     |
+| `Mesh`  | Vertex/face JSON                     |
 
 Except for the temporary native-object omission below, unsupported declared
 transformable types, invalid values or unsupported matrices throw. Static dictionaries, colors, vectors, boxes and opaque geometry JSON are
@@ -570,13 +595,13 @@ lossy policy for the current source, while original input files stay unchanged.
 SmartAttribute transforms move transformable values; its stored Connection frames
 stay at their definition coordinates. Connection IDs refer to indices on the
 placed Part. `getValidSmartAttributes(aggregation, names, tolerance = 0.002)` returns
-independent typed value groups nested by placed Part, then requested attribute name.
+a checked result with independent typed value groups as its value, nested by placed Part, then requested attribute name.
 The first matching SmartAttribute wins even when invalid. Missing/invalid matches
 add no group; duplicate requested names repeat groups.
 
 A mask value `1` requires a free slot, `-1` a blocked slot and `0` ignores it.
 Empty/shorter masks are allowed; unknown mask values or masks longer than the
-attribute Connection list throw.
+attribute Connection list produce diagnostics in the checked query. Direct SmartAttribute model validity methods throw for those invalid masks.
 
 `aggregation.checkBlockedConnections(part, false, null, tolerance = 0.002)` returns
 **free connection indices**. It checks strict distance `< tolerance` from each
@@ -594,7 +619,9 @@ const gridResult = createFieldGrid({ boundaries: meshes, resolution: 1, plane })
 if (gridResult.value !== null) {
   const grid = gridResult.value;
   const result = createField({
-    grid, name: 'gradient', values: grid.pts.map(p => p.x),
+    grid,
+    name: 'gradient',
+    values: grid.pts.map((p) => p.x),
   });
   console.log(result.diagnostics); // Includes a warning that boundaries are not remasked.
   if (result.value !== null) {
@@ -610,11 +637,11 @@ They accept runtime models/Three.js instances from the same compatible installat
 reject unknown options, validate before copying, and preserve source inputs on failure.
 Reusable workflow checks live in `src/validation/fields.js`; they are internal.
 
-| Operation | Options/defaults | Behavior |
-| --- | --- | --- |
-| `createFieldGrid` | `{ boundaries, resolution?, plane?, maxSamples=1000000 }` | Nonempty triangle meshes define combined bounds in the supplied right-handed Plane (null/omitted: WorldXY). Local mesh placement is included; scene parents are excluded. Returns an independent unpopulated Field named null; inspect its `pts` directly. |
-| `createField` | `{ grid, values, name='field', useBoundaries=false, maxSamples=1000000 }` | Copy a runtime scalar grid and replace its samples. Null/omitted name uses `field`; authored names are nonempty without `_`, `\|`, `>` or spaces. Exactly one finite scalar per point is required. Previously populated templates are allowed. |
-| `orientField` | `{ field, targetPlane, maxSamples=1000000 }` | Map the source grid frame to a required canonical right-handed target Plane, including rotation/translation. Returns independent geometry/metadata with identical sample order, values and spacing. Empty grids are allowed. |
+| Operation         | Options/defaults                                                          | Behavior                                                                                                                                                                                                                                                   |
+| ----------------- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createFieldGrid` | `{ boundaries, resolution?, plane?, maxSamples=1000000 }`                 | Nonempty triangle meshes define combined bounds in the supplied right-handed Plane (null/omitted: WorldXY). Local mesh placement is included; scene parents are excluded. Returns an independent unpopulated Field named null; inspect its `pts` directly. |
+| `createField`     | `{ grid, values, name='field', useBoundaries=false, maxSamples=1000000 }` | Copy a runtime scalar grid and replace its samples. Null/omitted name uses `field`; authored names are nonempty without `_`, `\|`, `>` or spaces. Exactly one finite scalar per point is required. Previously populated templates are allowed.             |
+| `orientField`     | `{ field, targetPlane, maxSamples=1000000 }`                              | Map the source grid frame to a required canonical right-handed target Plane, including rotation/translation. Returns independent geometry/metadata with identical sample order, values and spacing. Empty grids are allowed.                               |
 
 Grid points are X-fastest, then Y, then Z. The grid frame origin moves to the minimum
 corner of the oriented bounds. Counts are `ceil(span / resolution) + 1`; near-integral
@@ -648,7 +675,7 @@ introduce no global reset state, second assembly owner or aliases for its method
 ```js
 const field = Field.fromData(fieldData);
 const assembly = new Aggregation('Field growth', parts, rules, 42, 0, null, [field]);
-assembly.aggregate_field(10); // Try to add ten Parts, including a seed when empty.
+assembly.aggregateField(10); // Try to add ten Parts, including a seed when empty.
 ```
 
 `new Field(name, points, count, resolution, plane, values = [], boundaries = [])`
@@ -699,8 +726,8 @@ Full/Light loads reconstruct the queue when needed. Normal random/manual changes
 removal, active-type-filter changes and `setValues` invalidate it. Field growth
 honors `setActivePartTypes`; explicit placement remains unrestricted by that filter.
 The queue is derived, not serialized, and loading does not restore an RNG cursor.
-`aggregate_field` returns true on completion or a stopped-growth string; inspect
-actual counts. It uses the GH-style count×100 attempt budget, so a nonempty queue
+`aggregateField` returns checked GrowthProgress with actual requested/added counts,
+completion and an optional stop reason. Successful earlier additions remain. It uses the GH-style count×100 attempt budget, so a nonempty queue
 does not imply that a requested batch will finish. Compact export with Fields
 throws rather than dropping them.
 
@@ -714,19 +741,19 @@ and unique-gradient cases, not all GH components or general Rhino geometry.
 ## Part catalogs
 
 ```js
-new PartCatalog(names, amounts, isLimited = true, isAdaptive = false);
-createPartCatalog(parts, amounts, limited = false, adaptive = false);
+new PartCatalog(names, amounts, (isLimited = true), (isAdaptive = false));
+createPartCatalog(parts, amounts, (limited = false), (adaptive = false));
 new Aggregation(name, baseParts, rules, seed, 0, catalog);
 ```
 
 PartCatalog stores remaining counts or selection weights, separately from reusable
 base definitions. Names are unique nonempty strings. Limited counts are nonnegative
-safe integers; unlimited weights are finite and nonnegative. The factory uses
+safe integers; unlimited weights are finite and nonnegative. The factory returns a checked result and uses
 component defaults, accepts null flags, broadcasts one amount and rejects empty
 Part input. An empty direct catalog is valid.
 
 `dict` contains current quantities; `amounts` is a construction snapshot. Other
-fields include `parts`, `parts_total`, `is_empty`, `is_limited` and `is_adaptive`.
+fields include `parts`, `partsTotal`, `isEmpty`, `isLimited` and `isAdaptive`.
 `update(name, difference)` subtracts limited counts; fixed unlimited weights stay
 constant. Adaptive unlimited updates apply the difference and rescale by
 previous-total/new-total using floating arithmetic. Limited takes precedence.
@@ -788,8 +815,18 @@ limits apply. `checkGlobalConstraints` is an unimplemented placeholder.
 ## AdvancedPart and supported modes
 
 ```js
-new AdvancedPart(name, mesh, connections, primaryCollider, attributes,
-    additionalCollider, [], dim, id, field);
+new AdvancedPart(
+  name,
+  mesh,
+  connections,
+  primaryCollider,
+  attributes,
+  additionalCollider,
+  [],
+  dim,
+  id,
+  field
+);
 new Aggregation(name, baseParts, rules, seed, 1);
 ```
 
@@ -839,14 +876,14 @@ checkpoint. It preserves supported placed IDs/parenting/graph, geometry, attribu
 remaining catalog quantities, scalar Fields, mode and collision settings. Reloading
 reconstructs models rather than cloning every mutable runtime detail:
 
-| State | Reload behavior |
-| --- | --- |
-| RNG seed / cursor | Seed is retained; draws restart from that seed |
-| Active Part-type filter | Not stored; reapply `setActivePartTypes` after loading if required |
-| Removed Parts / next ID | Removal history is omitted; next ID is computed from surviving numeric IDs, so previously removed IDs may be reused |
-| Connection rule tables | Derived again from rules; custom runtime edits to active-rule tables are not checkpointed |
-| Field candidate queue | Derived again when needed; original queue history is not stored |
-| Geometry and resources | Mesh buffers are reconstructed with Float32 precision; materials, viewer resources and custom runtime objects are not persisted |
+| State                   | Reload behavior                                                                                                                 |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| RNG seed / cursor       | Seed is retained; draws restart from that seed                                                                                  |
+| Active Part-type filter | Not stored; reapply `setActivePartTypes` after loading if required                                                              |
+| Removed Parts / next ID | Removal history is omitted; next ID is computed from surviving numeric IDs, so previously removed IDs may be reused             |
+| Connection rule tables  | Derived again from rules; custom runtime edits to active-rule tables are not checkpointed                                       |
+| Field candidate queue   | Derived again when needed; original queue history is not stored                                                                 |
+| Geometry and resources  | Mesh buffers are reconstructed with Float32 precision; materials, viewer resources and custom runtime objects are not persisted |
 
 Keep the live Aggregation for continued computation when its current random sequence,
 filters and ID history matter. For a detached saved record, serialize with

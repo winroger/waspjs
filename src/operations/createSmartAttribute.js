@@ -10,11 +10,30 @@ import { validateOptions, hasErrors, inputDiagnostic } from '../validation/commo
  * @returns {{value: SmartAttribute|null, diagnostics: object[]}}
  */
 export function createSmartAttribute(options) {
-    const diagnostics = [];
-    if (!validateOptions(options, ['name', 'values', 'transformable', 'connections', 'connMask'], diagnostics)) return { value: null, diagnostics };
-    const { name, values, transformable = false, connections = [], connMask = [] } = options;
-    diagnostics.push(...validateAttributeCreation({ name, values, transformable: transformable ?? false, connections, connMask }, true));
-    if (hasErrors(diagnostics)) return { value: null, diagnostics };
-    try { return { value: new SmartAttribute(name, values, transformable ?? false, connections, connMask), diagnostics }; }
-    catch (error) { inputDiagnostic(diagnostics, error); return { value: null, diagnostics }; }
+  const diagnostics = [];
+  if (
+    !validateOptions(
+      options,
+      ['name', 'values', 'transformable', 'connections', 'connMask'],
+      diagnostics
+    )
+  )
+    return { value: null, diagnostics };
+  const { name, values, transformable = false, connections = [], connMask = [] } = options;
+  diagnostics.push(
+    ...validateAttributeCreation(
+      { name, values, transformable: transformable ?? false, connections, connMask },
+      true
+    )
+  );
+  if (hasErrors(diagnostics)) return { value: null, diagnostics };
+  try {
+    return {
+      value: new SmartAttribute(name, values, transformable ?? false, connections, connMask),
+      diagnostics,
+    };
+  } catch (error) {
+    inputDiagnostic(diagnostics, error);
+    return { value: null, diagnostics };
+  }
 }

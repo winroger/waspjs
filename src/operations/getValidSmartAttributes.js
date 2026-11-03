@@ -5,7 +5,7 @@
  */
 import { SmartAttribute } from '../core/attributes.js';
 import { validateSmartAttributeQuery } from '../validation/queries.js';
-import { throwInputErrors } from '../validation/common.js';
+import { hasErrors, inputDiagnostic } from '../validation/common.js';
 
 /**
  * Return valid typed value groups per placed Part, in requested-name order.
@@ -16,23 +16,34 @@ import { throwInputErrors } from '../validation/common.js';
  * @param {import('../core/aggregation.js').Aggregation} aggregation
  * @param {string[]} ids Attribute names, not numeric connection IDs
  * @param {number} [tolerance=0.002] Strict surface-distance threshold in model units
- * @returns {import('../types/index.js').AttributeValueData[][][]} Independent typed JSON values
- * @throws {Error} Names, masks, geometry or tolerance are outside the supported contract
+ * @returns {import('../types/index.js').WorkflowResult<import('../types/index.js').AttributeValueData[][][]>} Checked result; expected failures return null with diagnostics.
  */
 export function getValidSmartAttributes(aggregation, ids, tolerance = 0.002) {
-    throwInputErrors(validateSmartAttributeQuery(aggregation, ids, tolerance));
-    return aggregation.aggregated_parts.map(part => {
-        const free = aggregation.checkBlockedConnections(part, false, null, tolerance);
-        const values = [];
-        for (const id of ids) {
-            const data = part.attributes.find(attribute => attribute?.class_type === 'SmartAttribute' && attribute.name === id);
-            if (!data) continue;
-            const attribute = SmartAttribute.fromData(data);
-            if (attribute.conn_mask.every((mask, i) => mask === 0
-                || free.includes(attribute.connections[i].id) === (mask === 1))) {
-                values.push(globalThis.structuredClone(attribute.values));
-            }
+  const diagnostics = validateSmartAttributeQuery(aggregation, ids, tolerance);
+  if (hasErrors(diagnostics)) return { value: null, diagnostics };
+  try {
+    const value = aggregation.aggregatedParts.map((part) => {
+      const free = aggregation.checkBlockedConnections(part, false, null, tolerance);
+      const values = [];
+      for (const id of ids) {
+        const data = part.attributes.find(
+          (attribute) => attribute?.class_type === 'SmartAttribute' && attribute.name === id
+        );
+        if (!data) continue;
+        const attribute = SmartAttribute.fromData(data);
+        if (
+          attribute.connectionMask.every(
+            (mask, i) => mask === 0 || free.includes(attribute.connections[i].id) === (mask === 1)
+          )
+        ) {
+          values.push(globalThis.structuredClone(attribute.values));
         }
-        return values;
+      }
+      return values;
     });
+    return { value, diagnostics };
+  } catch (error) {
+    inputDiagnostic(diagnostics, error);
+    return { value: null, diagnostics };
+  }
 }

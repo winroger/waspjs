@@ -12,6 +12,7 @@ Install the locked development dependencies:
 ```sh
 npm ci
 npm run lint
+npm run format:check
 npm test
 npm run build
 ```
@@ -22,7 +23,8 @@ Changes to browser rendering require browser checks in addition to core tests.
 
 ## Source layout
 
-- `src/core/`: model classes, technical utilities, host adapters and viewer.
+- `src/core/`: model classes, focused geometry/transport adapters and optional viewer.
+- `src/contracts/`: internal result vocabulary and coded model guards, without workflow dependencies.
 - `src/operations/`: host-independent domain workflows using core behavior.
 - `src/validation/`: explicit reusable input checks and workflow diagnostics, called by Operations.
 - `src/index.js`: public exports; internal adapters stay private.
@@ -35,6 +37,25 @@ Preserve provenance/license notices. Use English source comments and concise JSD
 for purpose, inputs, defaults, results and limitations. Align core class structure
 with the corresponding GH Wasp module where practical. Distinguish JavaScript
 tests from native Rhino/Grasshopper measurements.
+
+## Structure and style
+
+The [architecture guide](ARCHITECTURE.md) records module ownership and dependency
+direction. Aggregation retains one model owner and one internal registration point;
+PartCatalog has its own inventory module. Geometry/collision and transport concerns
+have focused modules, with no catch-all Utilities forwarding facade.
+
+Use camelCase runtime methods, fields, parameters and locals, and PascalCase classes.
+Leading underscores mark internal/unused identifiers. Preserve GH transport keys in
+plain records, including attribute JSON and Graph edge records. Explicit conversions
+keep wire names separate from runtime names. Keep GH correspondence in provenance
+comments rather than mixed JavaScript naming. Relative source imports include `.js`.
+
+`npm run format` applies the checked-in Prettier configuration only to source JS,
+root configuration files and named public documents/metadata. Fixtures, generated
+bundles and private local tools are excluded. `npm run format:check` checks the same
+scope. ESLint enforces identifier naming, runtime fields and import extensions.
+Mechanical formatting is reviewed separately from semantic/name/result changes.
 
 ## Validation responsibilities
 
@@ -53,8 +74,13 @@ controls, files and domain-specific product policy.
 Checked Operations return `{ value, diagnostics }`, with severity/code/path/message
 issues, no partial result on error, and optional warnings on success. Creation checks
 run before construction and copy caller-owned connections/geometry before core can
-assign owners. Construction failures or invalid computed results return no model.
-Existing core/Operation return conventions remain unchanged.
+assign owners. Known coded model guards or invalid computed results return no model. Unexpected
+programming/host failures propagate; do not convert arbitrary exceptions into input
+diagnostics. Keep expected guards explicitly coded at their actual model boundary.
+All exported Operations and fallible assembly actions use the checked result shape.
+Growth/target adjustment returns actual progress with a machine-readable normal-stop
+reason. Constructors, technical model methods, pure getters/predicates and unchecked
+transport readers retain direct/throwing prepared-input contracts. See REFERENCE.
 Check prerequisite shape before dependent reference access; collect unrelated
 issues without hiding programming errors behind a blanket catch. Checked imports
 inspect complete numeric reference tokens before legacy reader conversion.

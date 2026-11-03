@@ -1,4 +1,5 @@
 /** WaspJS — checked explicit core/compact import workflow; no file I/O or application repair. */
+import { isExpectedError } from '../contracts/results.js';
 import { Aggregation } from '../core/aggregation.js';
 import { loadAggregation } from './loadAggregation.js';
 import { validateAggregationImport } from '../validation/imports.js';
@@ -20,16 +21,32 @@ import { hasErrors, issue, validateOptions } from '../validation/common.js';
  * @returns {{value: Aggregation|null, diagnostics:object[]}}
  */
 export function importAggregation(options) {
-    const diagnostics = [];
-    if (!validateOptions(options, ['format', 'data', 'baseParts', 'rules', 'seed', 'tolerance'], diagnostics)) return { value: null, diagnostics };
-    diagnostics.push(...validateAggregationImport(options));
-    if (hasErrors(diagnostics)) return { value: null, diagnostics };
-    try {
-        const value = options.format === 'core' ? Aggregation.fromData(options.data)
-            : loadAggregation(options.data, options.baseParts, options.rules, options.seed ?? null, options.tolerance ?? 0.002);
-        return { value, diagnostics };
-    } catch (error) {
-        issue(diagnostics, 'import_failed', 'data', error.message);
-        return { value: null, diagnostics };
-    }
+  const diagnostics = [];
+  if (
+    !validateOptions(
+      options,
+      ['format', 'data', 'baseParts', 'rules', 'seed', 'tolerance'],
+      diagnostics
+    )
+  )
+    return { value: null, diagnostics };
+  if (hasErrors(diagnostics)) return { value: null, diagnostics };
+  if (options.format === 'compact')
+    return loadAggregation(
+      options.data,
+      options.baseParts,
+      options.rules,
+      options.seed ?? null,
+      options.tolerance ?? 0.002
+    );
+  diagnostics.push(...validateAggregationImport(options));
+  if (hasErrors(diagnostics)) return { value: null, diagnostics };
+  try {
+    const value = Aggregation.fromData(options.data);
+    return { value, diagnostics };
+  } catch (error) {
+    if (!isExpectedError(error)) throw error;
+    issue(diagnostics, 'import_failed', 'data', error.message);
+    return { value: null, diagnostics };
+  }
 }

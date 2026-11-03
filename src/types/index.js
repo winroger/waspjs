@@ -199,4 +199,37 @@
  * @property {import('../core/part.js').Part} transformedPart Independent preview
  */
 
+/**
+ * @typedef {Object} Diagnostic
+ * @property {'error'|'warning'} severity
+ * @property {string} code Machine-readable reason.
+ * @property {string} path Input-relative location; empty for the action as a whole.
+ * @property {string} message Human-readable explanation.
+ */
+
+/**
+ * @template T
+ * @typedef {Object} WorkflowResult
+ * @property {T|null} value Null on expected failure; successful values may carry warnings.
+ * @property {Diagnostic[]} diagnostics
+ */
+
+/**
+ * @typedef {Object} GrowthProgress
+ * @property {number} requested
+ * @property {number} added Actual successful additions, retained when growth stops.
+ * @property {boolean} completed
+ * @property {string|null} reason Machine-readable normal stop reason, or null on completion.
+ */
+
+/**
+ * @typedef {Object} AdjustmentProgress
+ * @property {number} target
+ * @property {number} count Actual surviving count.
+ * @property {import('../core/part.js').Part[]} added Registered Part references.
+ * @property {import('../core/part.js').Part[]} removed Removed Part references.
+ * @property {boolean} completed
+ * @property {string|null} reason
+ */
+
 export const types = {};

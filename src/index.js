@@ -2,10 +2,10 @@
  * WaspJS — public package exports. Internal host adapters remain private.
  */
 // UTILITIES
-export {
-    checkMeshesIntersection, meshToData, meshFromData,
-    transformToData, transformFromData, PlaneToPlane,
-} from './core/utilities.js';
+export { checkMeshesIntersection } from './core/geometry/collision.js';
+export { meshToData, meshFromData } from './core/transport/meshData.js';
+export { transformToData, transformFromData } from './core/transport/matrixData.js';
+export { planeToPlane } from './core/geometry/transforms.js';
 
 // CORE CLASSES
 export { Aggregation } from './core/aggregation.js';
@@ -13,7 +13,8 @@ export { Attribute, SmartAttribute } from './core/attributes.js';
 export { Graph } from './core/graph.js';
 export { Collider } from './core/collider.js';
 export { Connection } from './core/connection.js';
-export { Part, AdvancedPart, PartCatalog } from './core/part.js';
+export { Part, AdvancedPart } from './core/part.js';
+export { PartCatalog } from './core/partCatalog.js';
 export { Plane } from './core/plane.js';
 export { Field } from './core/field.js';
 export { Rule } from './core/rule.js';

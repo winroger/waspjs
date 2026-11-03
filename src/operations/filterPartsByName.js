@@ -16,20 +16,28 @@ import { validateOptions, hasErrors, issue } from '../validation/common.js';
  * @returns {{value: Array<{name: string, parts: import('../core/part.js').Part[], mask: boolean[]}>|null, diagnostics: object[]}}
  */
 export function filterPartsByName(options) {
-    const diagnostics = [];
-    if (!validateOptions(options, ['parts', 'names'], diagnostics)) return { value: null, diagnostics };
-    const { parts, names } = options;
-    diagnostics.push(...validatePartNameFilter(parts, names));
-    if (hasErrors(diagnostics)) return { value: null, diagnostics };
-    const value = names.map((name, i) => {
-        const matches = [];
-        const mask = parts.map(part => {
-            const matched = part.name === name;
-            if (matched) matches.push(part);
-            return matched;
-        });
-        if (!matches.length) issue(diagnostics, 'part_name_not_found', `names[${i}]`, `No Part named ${JSON.stringify(name)}`, 'warning');
-        return { name, parts: matches, mask };
+  const diagnostics = [];
+  if (!validateOptions(options, ['parts', 'names'], diagnostics))
+    return { value: null, diagnostics };
+  const { parts, names } = options;
+  diagnostics.push(...validatePartNameFilter(parts, names));
+  if (hasErrors(diagnostics)) return { value: null, diagnostics };
+  const value = names.map((name, i) => {
+    const matches = [];
+    const mask = parts.map((part) => {
+      const matched = part.name === name;
+      if (matched) matches.push(part);
+      return matched;
     });
-    return { value, diagnostics };
+    if (!matches.length)
+      issue(
+        diagnostics,
+        'part_name_not_found',
+        `names[${i}]`,
+        `No Part named ${JSON.stringify(name)}`,
+        'warning'
+      );
+    return { name, parts: matches, mask };
+  });
+  return { value, diagnostics };
 }

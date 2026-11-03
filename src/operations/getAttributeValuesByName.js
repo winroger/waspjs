@@ -16,22 +16,42 @@ import { validateOptions, hasErrors, issue } from '../validation/common.js';
  * @returns {{value: {found: boolean, matchCount: number, values: unknown[]}|null, diagnostics: object[]}}
  */
 export function getAttributeValuesByName(options) {
-    const diagnostics = [];
-    if (!validateOptions(options, ['part', 'name'], diagnostics)) return { value: null, diagnostics };
-    const { part, name } = options;
-    const checked = validateAttributeLookup(part, name);
-    diagnostics.push(...checked.diagnostics);
-    if (hasErrors(diagnostics)) return { value: null, diagnostics };
-    const { attributeIndex, matchCount } = checked;
-    if (attributeIndex < 0) {
-        issue(diagnostics, 'attribute_not_found', 'name', `No Attribute named ${JSON.stringify(name)}`, 'warning');
-        return { value: { found: false, matchCount: 0, values: [] }, diagnostics };
-    }
-    if (matchCount > 1) issue(diagnostics, 'duplicate_attribute', 'part.attributes', 'Multiple Attributes match; using the last match', 'warning');
-    try {
-        return { value: { found: true, matchCount, values: globalThis.structuredClone(part.attributes[attributeIndex].values) }, diagnostics };
-    } catch (error) {
-        issue(diagnostics, 'query_failed', `part.attributes[${attributeIndex}].values`, error.message);
-        return { value: null, diagnostics };
-    }
+  const diagnostics = [];
+  if (!validateOptions(options, ['part', 'name'], diagnostics)) return { value: null, diagnostics };
+  const { part, name } = options;
+  const checked = validateAttributeLookup(part, name);
+  diagnostics.push(...checked.diagnostics);
+  if (hasErrors(diagnostics)) return { value: null, diagnostics };
+  const { attributeIndex, matchCount } = checked;
+  if (attributeIndex < 0) {
+    issue(
+      diagnostics,
+      'attribute_not_found',
+      'name',
+      `No Attribute named ${JSON.stringify(name)}`,
+      'warning'
+    );
+    return { value: { found: false, matchCount: 0, values: [] }, diagnostics };
+  }
+  if (matchCount > 1)
+    issue(
+      diagnostics,
+      'duplicate_attribute',
+      'part.attributes',
+      'Multiple Attributes match; using the last match',
+      'warning'
+    );
+  try {
+    return {
+      value: {
+        found: true,
+        matchCount,
+        values: globalThis.structuredClone(part.attributes[attributeIndex].values),
+      },
+      diagnostics,
+    };
+  } catch (error) {
+    issue(diagnostics, 'query_failed', `part.attributes[${attributeIndex}].values`, error.message);
+    return { value: null, diagnostics };
+  }
 }

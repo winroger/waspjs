@@ -10,11 +10,18 @@ import { validateOptions, hasErrors, inputDiagnostic } from '../validation/commo
  * @returns {{value: Attribute|null, diagnostics: object[]}}
  */
 export function createAttribute(options) {
-    const diagnostics = [];
-    if (!validateOptions(options, ['name', 'values', 'transformable'], diagnostics)) return { value: null, diagnostics };
-    const { name, values, transformable = false } = options;
-    diagnostics.push(...validateAttributeCreation({ name, values, transformable: transformable ?? false }));
-    if (hasErrors(diagnostics)) return { value: null, diagnostics };
-    try { return { value: new Attribute(name, values, transformable ?? false), diagnostics }; }
-    catch (error) { inputDiagnostic(diagnostics, error); return { value: null, diagnostics }; }
+  const diagnostics = [];
+  if (!validateOptions(options, ['name', 'values', 'transformable'], diagnostics))
+    return { value: null, diagnostics };
+  const { name, values, transformable = false } = options;
+  diagnostics.push(
+    ...validateAttributeCreation({ name, values, transformable: transformable ?? false })
+  );
+  if (hasErrors(diagnostics)) return { value: null, diagnostics };
+  try {
+    return { value: new Attribute(name, values, transformable ?? false), diagnostics };
+  } catch (error) {
+    inputDiagnostic(diagnostics, error);
+    return { value: null, diagnostics };
+  }
 }

@@ -5,7 +5,7 @@
  */
 import { Part } from '../core/part.js';
 import { Collider } from '../core/collider.js';
-import { copyMesh } from '../core/utilities.js';
+import { copyMesh } from '../core/geometry/meshes.js';
 import { validatePartCreation, validateCreatedPart } from '../validation/parts.js';
 import { validateOptions, hasErrors, inputDiagnostic } from '../validation/common.js';
 
@@ -24,22 +24,49 @@ import { validateOptions, hasErrors, inputDiagnostic } from '../validation/commo
  * @returns {{value: Part|null, diagnostics: Array<{severity: string, code: string, path: string, message: string}>}}
  */
 export function createPart(options) {
-    const diagnostics = [];
-    if (!validateOptions(options, ['name', 'geometry', 'connections', 'collider', 'attributes', 'tolerance'], diagnostics)) {
-        return { value: null, diagnostics };
-    }
-    const { name, geometry, connections = [], collider, attributes = [], tolerance = 0.002 } = options;
-    const checked = validatePartCreation({ name, geometry, connections, collider, attributes, tolerance });
-    diagnostics.push(...checked.diagnostics);
-    if (hasErrors(diagnostics)) return { value: null, diagnostics };
-    try {
-        // Core retains inputs and assigns connection owners. Copy before invoking it.
-        const collision = collider instanceof Collider ? collider.copy() : new Collider([copyMesh(collider)]);
-        const value = new Part(name, copyMesh(geometry), connections.map(connection => connection.copy()), collision, checked.attributes);
-        diagnostics.push(...validateCreatedPart(value, tolerance));
-        return { value: hasErrors(diagnostics) ? null : value, diagnostics };
-    } catch (error) {
-        inputDiagnostic(diagnostics, error);
-        return { value: null, diagnostics };
-    }
+  const diagnostics = [];
+  if (
+    !validateOptions(
+      options,
+      ['name', 'geometry', 'connections', 'collider', 'attributes', 'tolerance'],
+      diagnostics
+    )
+  ) {
+    return { value: null, diagnostics };
+  }
+  const {
+    name,
+    geometry,
+    connections = [],
+    collider,
+    attributes = [],
+    tolerance = 0.002,
+  } = options;
+  const checked = validatePartCreation({
+    name,
+    geometry,
+    connections,
+    collider,
+    attributes,
+    tolerance,
+  });
+  diagnostics.push(...checked.diagnostics);
+  if (hasErrors(diagnostics)) return { value: null, diagnostics };
+  try {
+    // Core retains inputs and assigns connection owners. Copy before invoking it.
+    const collision =
+      collider instanceof Collider ? collider.copy() : new Collider([copyMesh(collider)]);
+    const value = new Part(
+      name,
+      copyMesh(geometry),
+      connections.map((connection) => connection.copy()),
+      collision,
+      checked.attributes
+    );
+    diagnostics.push(...validateCreatedPart(value, tolerance));
+    return { value: hasErrors(diagnostics) ? null : value, diagnostics };
+  } catch (error) {
+    inputDiagnostic(diagnostics, error);
+    return { value: null, diagnostics };
+  }
 }

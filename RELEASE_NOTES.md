@@ -4,12 +4,109 @@
 
 ## Unreleased
 
+This cleanup is a breaking API boundary after the prepared 0.3.11 snapshot.
+Package metadata has not been assigned a new release version; publication and
+application adoption are separate actions. Use the migration below when adopting
+this source candidate.
+
+### Consistent modules, names and results
+
+- Aggregation keeps model ownership and a shared internal placement registration
+  point. Transport reconstruction/serialization and scoped read-only queries now
+  have dedicated internal modules. Manual, random and Field placement retain their
+  strategy ordering while sharing stock/ID/graph/parenting/occupancy updates.
+- Replace the catch-all Utilities file with focused geometry/collision and
+  mesh/matrix/Field/catalog/assembly transport modules. Collision cache ownership,
+  numeric predicates and the documented Three.js raycast import side effect remain.
+- Move PartCatalog to its own inventory module; Part/AdvancedPart retain their
+  related geometry implementation. Root class exports remain single identities.
+- Apply camelCase runtime names and the checked-in formatting/import conventions.
+  GH transport keys, native fixtures and supported geometry semantics remain.
+
+### Migration: action and Operation results
+
+All exported Operations and fallible assembly actions now return
+`{ value, diagnostics }`. Remove handling for `success`/`part`/`error` objects,
+boolean action results and `true|string` growth unions. Check `value !== null` and
+inspect diagnostic severity/code/path/message. Constructors, pure getters/predicates,
+technical model methods and unchecked transport readers retain direct/throwing
+prepared-input contracts. Unexpected programming/host exceptions propagate.
+
+| Previous API/result                                           | Current value inside the checked result                                              |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `placeFirstPart`, `placePartAtConnection`: success/part/error | Registered Part; expected failure is null with error diagnostics                     |
+| `addFirstPartToAggregation`, `addPartToAggregation`: boolean  | Registered Part                                                                      |
+| `removePartFromAggregation`: boolean                          | Array of actually removed Parts                                                      |
+| `aggregate_rnd(count)`                                        | `aggregateRandom(count)`: requested, added, completed, reason                        |
+| `aggregate_field(count)`                                      | `aggregateField(count)`: same progress shape                                         |
+| `modifyParts(target, viewer)`: Promise<void>                  | Promise of result with target/count, added/removed Part arrays, completed and reason |
+| `generateRules`: Rule array or throw                          | Rule array value or input diagnostics                                                |
+| `createPartCatalog`: PartCatalog or throw                     | PartCatalog value or input diagnostics                                               |
+| `getValidSmartAttributes`: nested arrays or throw             | Nested-array value or input/model diagnostics                                        |
+| `loadAggregation`: Aggregation or throw                       | Checked compact Aggregation result, like importAggregation                           |
+
+Stopped growth/adjustment retains successful progress and has a non-null value with
+`completed: false` and a warning/reason. Invalid input yields null/error diagnostics.
+Growth counts/targets must be nonnegative safe integers. A model guard before growth returns null/error diagnostics; a guard after additions preserves progress with a warning/reason. Known domain guards remain
+coded; user callbacks and arbitrary overridden methods are not a rollback boundary.
+
+### Migration: runtime names
+
+Use the canonical replacements below; removed names have no compatibility aliases.
+These are runtime properties/methods, **not** a JSON field migration. Attribute JSON
+and Graph edge records retain their transport keys such as `conn_mask`, `conn_start`
+and `conn_end`. Package imports still use the root; source-only helper imports must
+use the actual owning modules listed in ARCHITECTURE.md.
+
+| Old runtime name     | Canonical runtime name   |
+| -------------------- | ------------------------ |
+| `conn_on_parent`     | `connOnParent`           |
+| `conn_to_parent`     | `connToParent`           |
+| `aggregated_parts`   | `aggregatedParts`        |
+| `coll_check`         | `collisionCheck`         |
+| `removed_parts`      | `removedParts`           |
+| `aggregation_queue`  | `aggregationQueue`       |
+| `queue_values`       | `queueValues`            |
+| `queue_count`        | `queueCount`             |
+| `rnd_seed`           | `randomSeed`             |
+| `multiple_fields`    | `multipleFields`         |
+| `active_connections` | `activeConnections`      |
+| `is_constrained`     | `isConstrained`          |
+| `active_rules`       | `activeRules`            |
+| `rules_table`        | `rulesTable`             |
+| `flip_pln`           | `flipPlane`              |
+| `parts_total`        | `partsTotal`             |
+| `is_empty`           | `isEmpty`                |
+| `add_collider`       | `additionalCollider`     |
+| `conn_mask`          | `connectionMask`         |
+| `x_count`            | `xCount`                 |
+| `y_count`            | `yCount`                 |
+| `z_count`            | `zCount`                 |
+| `is_tensor_field`    | `isTensorField`          |
+| `graph_dict`         | `graphDictionary`        |
+| `nodes_attributes`   | `nodesAttributes`        |
+| `edges_attributes`   | `edgesAttributes`        |
+| `adjacency_const`    | `adjacencyConstraints`   |
+| `orientation_const`  | `orientationConstraints` |
+| `sub_parts`          | `subParts`               |
+| `hierarchy_level`    | `hierarchyLevel`         |
+| `is_limited`         | `isLimited`              |
+| `is_adaptive`        | `isAdaptive`             |
+| `pln`                | `plane`                  |
+| `xaxis`              | `xAxis`                  |
+| `yaxis`              | `yAxis`                  |
+| `zaxis`              | `zAxis`                  |
+| `aggregate_rnd`      | `aggregateRandom`        |
+| `aggregate_field`    | `aggregateField`         |
+| `PlaneToPlane`       | `planeToPlane`           |
+
+No permanent forwarding Utilities module, command facade or legacy result adapter is included.
+
 ### Bug fixes
 
 - Stop numeric Part ID allocation after the last safe JavaScript integer instead
-  of creating duplicate IDs and overwriting placed records on export. Manual,
-  random and scalar-Field placement retain their result shapes and leave the
-  rejected attempt's assembly state, stock and Field queues unchanged. A batch
+  of creating duplicate IDs and overwriting placed records on export. Placement and growth leave the rejected attempt's assembly state, stock and
+  Field queues unchanged. A batch
   retains earlier successful additions; existing IDs are not renumbered.
 - Shrink assemblies through `modifyParts()` by removing leaves in current sequence
   order. Valid reordered imports now reach lower targets without deleting an
@@ -165,16 +262,16 @@ The comparison baseline is the published npm package **`webwaspjs 0.3.8`**, rele
 
 The published package's 21 runtime exports become 23: eight additions and six removals.
 
-| Added export | Purpose |
-| --- | --- |
-| `AdvancedPart` | Parts with an additional collider; limited Mode-1 checks |
-| `Attribute` | Typed named attribute values, copying and rigid transformations |
-| `SmartAttribute` | Attributes with connection masks |
-| `getValidSmartAttributes` | Query valid typed value groups for placed Parts |
-| `Graph` | Sequence topology and geometric contact graphs |
-| `PartCatalog` | Limited inventory and proportional/adaptive weights |
-| `createPartCatalog` | Catalog construction with component defaults and amount broadcast |
-| `loadAggregation` | Compact reconstruction with external base Parts and rules |
+| Added export              | Purpose                                                           |
+| ------------------------- | ----------------------------------------------------------------- |
+| `AdvancedPart`            | Parts with an additional collider; limited Mode-1 checks          |
+| `Attribute`               | Typed named attribute values, copying and rigid transformations   |
+| `SmartAttribute`          | Attributes with connection masks                                  |
+| `getValidSmartAttributes` | Query valid typed value groups for placed Parts                   |
+| `Graph`                   | Sequence topology and geometric contact graphs                    |
+| `PartCatalog`             | Limited inventory and proportional/adaptive weights               |
+| `createPartCatalog`       | Catalog construction with component defaults and amount broadcast |
+| `loadAggregation`         | Compact reconstruction with external base Parts and rules         |
 
 `Aggregation` also exposes `getBaseParts()` and `getOpenConnectionsForPart(id)`.
 These inspect reusable definitions and placed-Part slots, respectively. Existing
@@ -195,14 +292,14 @@ opaque metadata is copied without inferring coordinate semantics.
 The six standalone aggregation functions exported by 0.3.8 are removed. Import
 `Aggregation` and call its static/instance methods:
 
-| 0.3.8 function | 0.3.9 replacement |
-| --- | --- |
-| `createAggregationFromData(data)` | `Aggregation.fromData(data)` |
-| `getAggregationCatalogParts(aggregation)` | `aggregation.getBaseParts()` |
-| `getValidPlacementsAtParent(aggregation, name, parentId)` | `aggregation.getValidPlacementsAtParent(name, parentId)` |
+| 0.3.8 function                                                              | 0.3.9 replacement                                                          |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `createAggregationFromData(data)`                                           | `Aggregation.fromData(data)`                                               |
+| `getAggregationCatalogParts(aggregation)`                                   | `aggregation.getBaseParts()`                                               |
+| `getValidPlacementsAtParent(aggregation, name, parentId)`                   | `aggregation.getValidPlacementsAtParent(name, parentId)`                   |
 | `getValidPlacementsAtConnection(aggregation, name, parentId, connectionId)` | `aggregation.getValidPlacementsAtConnection(name, parentId, connectionId)` |
-| `getOpenConnectionsForPart(aggregation, parentId)` | `aggregation.getOpenConnectionsForPart(parentId)` |
-| `setActivePartTypes(aggregation, names)` | `aggregation.setActivePartTypes(names)` |
+| `getOpenConnectionsForPart(aggregation, parentId)`                          | `aggregation.getOpenConnectionsForPart(parentId)`                          |
+| `setActivePartTypes(aggregation, names)`                                    | `aggregation.setActivePartTypes(names)`                                    |
 
 ```js
 // 0.3.8

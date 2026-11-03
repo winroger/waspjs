@@ -16,10 +16,26 @@ import { validateOptions, hasErrors } from '../validation/common.js';
  * @returns {{value: Rule|null, diagnostics: object[]}}
  */
 export function createRule(options) {
-    const diagnostics = [];
-    if (!validateOptions(options, ['partA', 'connectionA', 'partB', 'connectionB', 'parts', 'active'], diagnostics)) return { value: null, diagnostics };
-    const inputs = { ...options, active: options.active ?? true };
-    diagnostics.push(...validateRuleCreation(inputs));
-    if (hasErrors(diagnostics)) return { value: null, diagnostics };
-    return { value: new Rule(inputs.partA, inputs.connectionA, inputs.partB, inputs.connectionB, inputs.active), diagnostics };
+  const diagnostics = [];
+  if (
+    !validateOptions(
+      options,
+      ['partA', 'connectionA', 'partB', 'connectionB', 'parts', 'active'],
+      diagnostics
+    )
+  )
+    return { value: null, diagnostics };
+  const inputs = { ...options, active: options.active ?? true };
+  diagnostics.push(...validateRuleCreation(inputs));
+  if (hasErrors(diagnostics)) return { value: null, diagnostics };
+  return {
+    value: new Rule(
+      inputs.partA,
+      inputs.connectionA,
+      inputs.partB,
+      inputs.connectionB,
+      inputs.active
+    ),
+    diagnostics,
+  };
 }

@@ -58,7 +58,10 @@ for (const warning of imported.diagnostics) {
 }
 
 console.log('Placed Parts:', assembly.getParts().length);
-console.log('Available Part types:', assembly.getBaseParts().map(part => part.name));
+console.log(
+  'Available Part types:',
+  assembly.getBaseParts().map((part) => part.name)
+);
 ```
 
 For a file upload, obtain `data` with `JSON.parse(await file.text())` instead.
@@ -102,14 +105,14 @@ See [viewer integration and resource ownership](REFERENCE.md#visualizer-and-host
 
 Use the imported Aggregation directly for model operations:
 
-| Task | API |
-| --- | --- |
-| Read placed Parts and reusable definitions | `assembly.getParts()`, `assembly.getBaseParts()` |
-| Inspect open attachment slots | `assembly.getOpenConnections()` |
-| Preview valid attachments for a type | `assembly.getValidPlacementsForPart(name)` |
-| Apply an attachment | `assembly.placePartAtConnection(...)` |
-| Remove a Part and its dependent descendants | `assembly.removePartFromAggregation(id)` |
-| Attempt random growth | `assembly.aggregate_rnd(count)` |
+| Task                                        | API                                              |
+| ------------------------------------------- | ------------------------------------------------ |
+| Read placed Parts and reusable definitions  | `assembly.getParts()`, `assembly.getBaseParts()` |
+| Inspect open attachment slots               | `assembly.getOpenConnections()`                  |
+| Preview valid attachments for a type        | `assembly.getValidPlacementsForPart(name)`       |
+| Apply an attachment                         | `assembly.placePartAtConnection(...)`            |
+| Remove a Part and its dependent descendants | `assembly.removePartFromAggregation(id)`         |
+| Attempt random growth                       | `assembly.aggregateRandom(count)`                |
 
 For example, choose an available type and apply one valid attachment:
 
@@ -119,20 +122,23 @@ const option = basePart && assembly.getValidPlacementsForPart(basePart.name)[0];
 
 if (option) {
   const placed = assembly.placePartAtConnection(
-    option.parentPartId, option.connectionId, option.partName, option.connectionBId,
+    option.parentPartId,
+    option.connectionId,
+    option.partName,
+    option.connectionBId
   );
-  if (placed.success) {
-    console.log('Added Part:', placed.part.id);
-    // Add placed.part to your renderer, or call viewer.addEntity(placed.part).
+  if (placed.value !== null) {
+    console.log('Added Part:', placed.value.id);
+    // Add placed.value to your renderer, or call viewer.addEntity(placed.value).
   } else {
-    console.warn(placed.error);
+    console.warn(placed.diagnostics);
   }
 }
 ```
 
 An empty aggregation can be seeded with `assembly.placeFirstPart(name)`.
-Placement returns `{ success, part?, error? }`; random growth returns `true` or a
-stopped-growth message. Check actual results because rules, collisions and stock
+Placement and growth return `{ value, diagnostics }`. Placement values are registered
+Parts; growth values report requested/added counts, completion and a stop reason. Check actual results because rules, collisions and stock
 can limit growth. Model changes do not automatically update a renderer: add/remove
 view entities after successful edits. Keep the Aggregation as the owner of graph,
 IDs and connection occupancy. [Aggregation API](REFERENCE.md#aggregation-interface).
@@ -159,16 +165,19 @@ Compact data is a separate format. It needs external runtime base Parts and rule
 
 ```js
 const compactImport = importAggregation({
-  format: 'compact', data: compactData, baseParts, rules, seed: 42,
+  format: 'compact',
+  data: compactData,
+  baseParts,
+  rules,
+  seed: 42,
 });
 ```
 
 Handle `compactImport.value` and `compactImport.diagnostics` as in the first example.
 The importer uses the explicit format and does not try another one after a failure.
 Compact data carries less state and cannot preserve Fields or inventory. Prefer
-Full/Light core JSON for a self-contained application dataset. Direct
-`Aggregation.fromData` and `loadAggregation` are also available with throwing
-contracts. [Compact requirements](REFERENCE.md#explicit-serialized-import).
+Full/Light core JSON for a self-contained application dataset. Direct `Aggregation.fromData` is an unchecked throwing decoder.
+`loadAggregation` is the checked compact workflow and returns the same result shape. [Compact requirements](REFERENCE.md#explicit-serialized-import).
 
 ## Dataset producers and additional workflows
 

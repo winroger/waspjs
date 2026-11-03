@@ -1,7 +1,7 @@
 /** WaspJS — checked supported AdvancedPart authoring. GH component: Wasp_Advanced Part.py. */
 import { AdvancedPart } from '../core/part.js';
 import { Collider } from '../core/collider.js';
-import { copyMesh } from '../core/utilities.js';
+import { copyMesh } from '../core/geometry/meshes.js';
 import { createPart } from './createPart.js';
 import { validateAdvancedPartCreation } from '../validation/advancedParts.js';
 import { validateOptions, hasErrors, inputDiagnostic } from '../validation/common.js';
@@ -25,19 +25,62 @@ import { validateOptions, hasErrors, inputDiagnostic } from '../validation/commo
  * @returns {{value: AdvancedPart|null, diagnostics: object[]}} Model-coordinate copy, shared materials
  */
 export function createAdvancedPart(options) {
-    const diagnostics = [];
-    if (!validateOptions(options, ['name', 'geometry', 'connections', 'collider', 'attributes', 'tolerance', 'additionalCollider', 'field', 'supports', 'subParts', 'adjacencyConstraints', 'orientationConstraints'], diagnostics)) return { value: null, diagnostics };
-    diagnostics.push(...validateAdvancedPartCreation(options));
-    if (hasErrors(diagnostics)) return { value: null, diagnostics };
-    const basic = createPart(Object.fromEntries(Object.entries(options).filter(([key]) => ['name', 'geometry', 'connections', 'collider', 'attributes', 'tolerance'].includes(key))));
-    diagnostics.push(...basic.diagnostics);
-    if (hasErrors(diagnostics)) return { value: null, diagnostics };
-    try {
-        const part = basic.value;
-        const extra = options.additionalCollider == null ? null : options.additionalCollider instanceof Collider
-            ? options.additionalCollider.copy() : new Collider([copyMesh(options.additionalCollider)]);
-        const value = new AdvancedPart(part.name, part.geo, part.connections, part.collider, part.attributes,
-            extra, [], part.dim, null, options.field ?? null);
-        return { value, diagnostics };
-    } catch (error) { inputDiagnostic(diagnostics, error); return { value: null, diagnostics }; }
+  const diagnostics = [];
+  if (
+    !validateOptions(
+      options,
+      [
+        'name',
+        'geometry',
+        'connections',
+        'collider',
+        'attributes',
+        'tolerance',
+        'additionalCollider',
+        'field',
+        'supports',
+        'subParts',
+        'adjacencyConstraints',
+        'orientationConstraints',
+      ],
+      diagnostics
+    )
+  )
+    return { value: null, diagnostics };
+  diagnostics.push(...validateAdvancedPartCreation(options));
+  if (hasErrors(diagnostics)) return { value: null, diagnostics };
+  const basic = createPart(
+    Object.fromEntries(
+      Object.entries(options).filter(([key]) =>
+        ['name', 'geometry', 'connections', 'collider', 'attributes', 'tolerance'].includes(key)
+      )
+    )
+  );
+  diagnostics.push(...basic.diagnostics);
+  if (hasErrors(diagnostics)) return { value: null, diagnostics };
+  try {
+    const part = basic.value;
+    const extra =
+      options.additionalCollider == null
+        ? null
+        : options.additionalCollider instanceof Collider
+          ? options.additionalCollider.copy()
+          : new Collider([copyMesh(options.additionalCollider)]);
+    const value = new AdvancedPart(
+      part.name,
+      part.geo,
+      part.connections,
+      part.collider,
+      part.attributes,
+      extra,
+      [],
+      part.dim,
+      null,
+      options.field ?? null
+    );
+    return { value, diagnostics };
+  } catch (error) {
+    inputDiagnostic(diagnostics, error);
+    return { value: null, diagnostics };
+  }
 }

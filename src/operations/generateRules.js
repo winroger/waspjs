@@ -5,7 +5,7 @@
  */
 import { Rule } from '../core/rule.js';
 import { validateRuleGenerator } from '../validation/rules.js';
-import { throwInputErrors } from '../validation/common.js';
+import { hasErrors } from '../validation/common.js';
 
 /**
  * Generate directed compatibility rules for the supplied base Parts.
@@ -18,68 +18,74 @@ import { throwInputErrors } from '../validation/common.js';
  * @param {boolean|null} [selfConnection=true]
  * @param {boolean|null} [useTypes=false]
  * @param {string[]} [grammar=[]] Directed type pairs such as 'x>y'
- * @returns {Rule[]}
+ * @returns {import('../types/index.js').WorkflowResult<import('../core/rule.js').Rule[]>} Checked result; expected failures return null with diagnostics.
  */
-export function generateRules(parts, selfPart = true, selfConnection = true, useTypes = false, grammar = []) {
-    selfPart ??= true;
-    selfConnection ??= true;
-    useTypes ??= false;
-    throwInputErrors(validateRuleGenerator(parts, selfPart, selfConnection, useTypes, grammar));
-    const rules = [];
+export function generateRules(
+  parts,
+  selfPart = true,
+  selfConnection = true,
+  useTypes = false,
+  grammar = []
+) {
+  selfPart ??= true;
+  selfConnection ??= true;
+  useTypes ??= false;
+  const diagnostics = validateRuleGenerator(parts, selfPart, selfConnection, useTypes, grammar);
+  if (hasErrors(diagnostics)) return { value: null, diagnostics };
+  const rules = [];
 
-    if (grammar.length === 0) {
-      for (const part of parts) {
-        for (const conn of part.connections) {
-          for (const otherPart of parts) {
-            let skipPart = false;
-            if (!selfPart && part.name === otherPart.name) {
-              skipPart = true;
-            }
+  if (grammar.length === 0) {
+    for (const part of parts) {
+      for (const conn of part.connections) {
+        for (const otherPart of parts) {
+          let skipPart = false;
+          if (!selfPart && part.name === otherPart.name) {
+            skipPart = true;
+          }
 
-            if (!skipPart) {
-              for (const otherConn of otherPart.connections) {
-                let skipConn = false;
-                if (!selfConnection && conn.id === otherConn.id) {
-                  skipConn = true;
-                }
+          if (!skipPart) {
+            for (const otherConn of otherPart.connections) {
+              let skipConn = false;
+              if (!selfConnection && conn.id === otherConn.id) {
+                skipConn = true;
+              }
 
-                if (!skipConn) {
-                  if (useTypes) {
-                    if (conn.type === otherConn.type) {
-                      rules.push(new Rule(part.name, conn.id, otherPart.name, otherConn.id));
-                    }
-                  } else {
+              if (!skipConn) {
+                if (useTypes) {
+                  if (conn.type === otherConn.type) {
                     rules.push(new Rule(part.name, conn.id, otherPart.name, otherConn.id));
                   }
+                } else {
+                  rules.push(new Rule(part.name, conn.id, otherPart.name, otherConn.id));
                 }
               }
             }
           }
         }
       }
-    } else {
-      for (const gr_rule of grammar) {
-        const [startType, endType] = gr_rule.split(">");
-        for (const part of parts) {
-          for (const conn of part.connections) {
-            if (conn.type === startType) {
-              for (const otherPart of parts) {
-                let skipPart = false;
-                if (!selfPart && part.name === otherPart.name) {
-                  skipPart = true;
-                }
+    }
+  } else {
+    for (const grRule of grammar) {
+      const [startType, endType] = grRule.split('>');
+      for (const part of parts) {
+        for (const conn of part.connections) {
+          if (conn.type === startType) {
+            for (const otherPart of parts) {
+              let skipPart = false;
+              if (!selfPart && part.name === otherPart.name) {
+                skipPart = true;
+              }
 
-                if (!skipPart) {
-                  for (const otherConn of otherPart.connections) {
-                    if (otherConn.type === endType) {
-                      let skipConn = false;
-                      if (!selfConnection && conn.id === otherConn.id) {
-                        skipConn = true;
-                      }
+              if (!skipPart) {
+                for (const otherConn of otherPart.connections) {
+                  if (otherConn.type === endType) {
+                    let skipConn = false;
+                    if (!selfConnection && conn.id === otherConn.id) {
+                      skipConn = true;
+                    }
 
-                      if (!skipConn) {
-                        rules.push(new Rule(part.name, conn.id, otherPart.name, otherConn.id));
-                      }
+                    if (!skipConn) {
+                      rules.push(new Rule(part.name, conn.id, otherPart.name, otherConn.id));
                     }
                   }
                 }
@@ -89,6 +95,7 @@ export function generateRules(parts, selfPart = true, selfConnection = true, use
         }
       }
     }
-
-    return rules;
   }
+
+  return { value: rules, diagnostics };
+}
