@@ -34,3 +34,6 @@ export { parseRule } from './operations/parseRule.js';
 export { createAttribute } from './operations/createAttribute.js';
 export { createSmartAttribute } from './operations/createSmartAttribute.js';
 export { createAdvancedPart } from './operations/createAdvancedPart.js';
+
+export { getAttributeValuesByName } from './operations/getAttributeValuesByName.js';
+export { filterPartsByName } from './operations/filterPartsByName.js';

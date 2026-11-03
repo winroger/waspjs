@@ -140,6 +140,14 @@ Additional checked source APIs create Colliders, Rules (including text), Attribu
 SmartAttributes and the supported AdvancedPart subset. These additions are not
 included in published 0.3.10.
 
+## Semantic queries (unreleased source)
+
+`getAttributeValuesByName({ part, name })` returns a copied value snapshot, with
+explicit missing/empty/duplicate information. `filterPartsByName({ parts, names })`
+returns ordered groups and masks containing live Part references. Both use checked
+results; see [ownership and query contracts](REFERENCE.md#semantic-queries-unreleased-source).
+These source additions are not part of published 0.3.10.
+
 ## Supported scope and compatibility
 
 The current source targets GH-Wasp **0.7.003**, with tested subsets rather than

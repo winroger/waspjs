@@ -19,6 +19,7 @@ TypeScript declaration files and a runtime JSON-schema validator are not include
 | `Part`, `AdvancedPart`, `Connection`, `Plane`, `Collider`, `Rule` | Parts and attachment model |
 | `Graph` | Sequence topology and geometric contact-graph queries |
 | `Attribute`, `SmartAttribute`, `getValidSmartAttributes` | Typed attributes and validity queries |
+| `getAttributeValuesByName`, `filterPartsByName` | Unreleased checked runtime-model semantic queries |
 | `PartCatalog`, `createPartCatalog` | Inventory counts or selection weights |
 | `generateRules` | Directed connection-rule generation |
 | `createPart`, `createConnectionsFromPlanes` | Unreleased checked basic Part/connection authoring |
@@ -146,6 +147,68 @@ RNG checks remain core behavior because public state and draws can change after
 creation. Attribute transport/mask guards and AdvancedPart unsupported-feature gates
 are retained to avoid unsupported import or mutated runtime semantics. This is a
 reviewed boundary, not a blanket removal of every core guard.
+
+## Semantic queries (unreleased source)
+
+These are checked read-only workflows for runtime `Part`/`AdvancedPart` objects.
+They return `{ value, diagnostics }`, with null on malformed input and warnings for
+valid queries with missing/duplicate matches. Their validators are internal; neither
+query introduces a core getter, model wrapper or GH deconstruction/DataTree API.
+Raw transport records are not implicitly converted to runtime models.
+
+```js
+const lookup = getAttributeValuesByName({ part, name: 'vendor' });
+if (lookup.value !== null && lookup.value.found) {
+  console.log(lookup.value.values, lookup.value.matchCount);
+}
+const selection = filterPartsByName({ parts: aggregation.getParts(), names: ['Beam', 'Joint'] });
+if (selection.value !== null) {
+  for (const row of selection.value) console.log(row.name, row.parts, row.mask);
+}
+```
+
+`getAttributeValuesByName({ part, name })` selects the **last** exact name match,
+matching the GH component's traversal. The result value is `{ found, matchCount,
+values }`. Multiple matches produce `duplicate_attribute` but retain the last match;
+applications may use matchCount to enforce their own duplicate policy. Missing names
+produce `attribute_not_found` with `{ found: false, matchCount: 0, values: [] }`.
+A present empty array gives found=true and no missing warning, even when it is the
+last of several matches. Earlier duplicate payloads are not interpreted.
+
+Selected values must be an array of finite JSON-compatible data. They are deeply
+copied as stored, including unknown JSON fields, without class filtering, geometry
+transformation, typed-value conversion or native-value omission. No value is invented
+for a malformed selected record. This is a value snapshot, not a runtime geometry
+view or a replacement for Part.toData. Native values previously omitted on model
+construction/import cannot be recovered. No engineering/geometric validity is inferred.
+
+`filterPartsByName({ parts, names })` returns one `{ name, parts, mask }` row per
+requested name, in request order. Source order and repeated source occurrences are
+preserved. Duplicate requests produce separate rows/arrays/masks. A mask has one
+boolean per source Part. Missing requested names yield empty matches/all-false masks
+and `part_name_not_found` at the corresponding names[i], repeated per missing request.
+
+Result rows, match arrays and masks are new containers; **Part objects are live
+references**. No geometry copy/serialization, ID change or aggregation edit occurs.
+Rows/masks describe selection at query time; rerun the query after editing source
+names or collection membership. Base definitions and placed instances can be queried
+together; the operation does not own or normalize their identities.
+
+Both use literal case-sensitive string names, including empty/legacy/reserved names.
+Inspection does not apply new-authoring name restrictions. Empty parts/names arrays
+are valid filter queries; empty requested names return no rows, and empty source
+arrays produce empty masks with warnings for requested names. This deliberately
+differs from GH's missing-input UI warnings. Invalid/sparse source-Part or requested-name lists give no partial result. Custom throwing getters/overridden runtime methods are outside the
+input contract. Caller input is unchanged by ordinary query validation/execution.
+
+The older `getValidSmartAttributes(aggregation, ids, tolerance)` keeps its throwing
+signature, nested-array result and **first** matching SmartAttribute behavior,
+including geometric availability checks. Its argument checks now live in explicit
+query validators and thrown input errors carry code/path/diagnostics. Empty/sparse
+name lists, invalid aggregation shape and bad tolerance fail explicitly. Its
+valid named/mask/geometry behavior and duplicate-name ordering remain unchanged.
+A generic value lookup neither evaluates SmartAttribute validity nor replaces
+application-specific dictionary/module/unit validation.
 
 ## Aggregation interface
 

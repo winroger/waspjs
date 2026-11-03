@@ -4,6 +4,8 @@
  * Uses the core's geometric query; Grasshopper UI and DataTree are omitted.
  */
 import { SmartAttribute } from '../core/attributes.js';
+import { validateSmartAttributeQuery } from '../validation/queries.js';
+import { throwInputErrors } from '../validation/common.js';
 
 /**
  * Return valid typed value groups per placed Part, in requested-name order.
@@ -18,10 +20,7 @@ import { SmartAttribute } from '../core/attributes.js';
  * @throws {Error} Names, masks, geometry or tolerance are outside the supported contract
  */
 export function getValidSmartAttributes(aggregation, ids, tolerance = 0.002) {
-    if (!Array.isArray(ids) || ids.length === 0 || ids.some(id => typeof id !== 'string')) {
-        throw new Error('Provide at least one SmartAttribute name');
-    }
-    if (!Number.isFinite(tolerance) || tolerance < 0) throw new Error('Invalid connection tolerance');
+    throwInputErrors(validateSmartAttributeQuery(aggregation, ids, tolerance));
     return aggregation.aggregated_parts.map(part => {
         const free = aggregation.checkBlockedConnections(part, false, null, tolerance);
         const values = [];

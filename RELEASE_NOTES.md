@@ -4,6 +4,13 @@
 
 ### New features
 
+- Add checked `getAttributeValuesByName` and `filterPartsByName` runtime queries.
+  Attribute lookup uses last-match selection, reports duplicates and distinguishes
+  missing from present-empty values while returning independent JSON snapshots.
+  Named grouping preserves request/source order, duplicates and input-aligned masks;
+  result containers are independent while Part references remain live. No new core
+  getters/deconstruction wrappers or application upgrade are included.
+
 - Add checked `createCollider`, `createRule`, `parseRule`, `createAttribute`,
   `createSmartAttribute` and bounded `createAdvancedPart` authoring. Explicit
   validators check geometry, endpoint references, typed values, masks and unsupported
@@ -24,6 +31,13 @@
   Catalog combinations, boundary remasking and other Field modes remain rejected.
 
 ### Behavior changes
+
+- Collect existing getValidSmartAttributes argument validation in explicit query
+  validators. Keep its throwing signature, nested arrays, first-match SmartAttribute
+  selection and geometric semantics. Malformed aggregation shape and sparse name
+  lists now fail explicitly with contextual fields; valid calls need no migration.
+  The new generic attribute query's last-match/missing-versus-empty semantics are
+  separate and do not replace domain-specific duplicate/module policies.
 
 - Move standard catalog creation checks to explicit workflow validation and serialized
   list/name/flag checks to transport utilities. Direct catalog constructors assume
