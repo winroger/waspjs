@@ -15,90 +15,70 @@
   </a>
 </p>
 
-`webwaspjs` is a JavaScript port of the [Wasp](https://github.com/ar0551/Wasp)
-core for discrete assemblies. Define reusable mesh Parts, attach connection
-frames, generate rules and grow an assembly. Load supported Grasshopper-Wasp
-JSON, inspect the connection graph, or render the result with Three.js.
+`webwaspjs` loads and manipulates [Wasp](https://github.com/ar0551/Wasp)
+discrete assemblies in JavaScript. Bring an aggregation exported from Grasshopper
+or another producer into your application, inspect its Parts and connection graph,
+render it with Three.js, and continue editing or growing it.
+
+The library owns assembly geometry, rules, placement and supported serialization.
+Your application owns files, UI, selection, undo and product-specific metadata.
 
 ## Install
 
 ```sh
-npm install webwaspjs@0.3.10 three@^0.169.0
+npm install webwaspjs three@^0.169.0
 ```
 
-Three.js is a required peer dependency. The current package supports the
-`^0.169.0` range; installing an unrelated newer Three.js release is not covered.
-Use a bundler such as Vite for browser applications. ESM and CommonJS entry points
-are available; generated TypeScript declarations are not included.
+Three.js is a required peer dependency. Use the supported `^0.169.0` range and a
+bundler such as Vite for browser applications. ESM and CommonJS entry points are
+available. Core loading and editing also work in Node.js; the optional viewer
+requires a browser and WebGL. TypeScript declaration files are not generated.
 
-This guide documents WaspJS 0.3.10. [Release notes](RELEASE_NOTES.md) contain
-version changes and application migration instructions.
+## Load an aggregation
 
-## Build a small assembly
-
-This example creates one reusable block with two opposing connection frames,
-places a seed and adds another block using a valid placement query:
+Start with a parsed Wasp Full or Light core aggregation. Both use `format: 'core'`.
+This browser example fetches a dataset, imports it and keeps the resulting model:
 
 ```js
-import * as THREE from 'three';
-import { Aggregation, Collider, Connection, Part, Plane, generateRules } from 'webwaspjs';
+import { importAggregation } from 'webwaspjs';
 
-const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1));
-const connections = [-1, 1].map(side => new Connection(
-  new Plane(
-    new THREE.Vector3(side * 0.5, 0, 0),
-    new THREE.Vector3(0, 1, 0),
-    new THREE.Vector3(side, 0, 0),
-  ),
-  'end',
-  'Block',
-  0, // Part assigns sequential connection IDs.
-));
-const block = new Part('Block', mesh, connections, new Collider([mesh]));
-const rules = generateRules([block]);
-const aggregation = new Aggregation('Blocks', [block], rules, 42);
+const response = await fetch('/datasets/aggregation.json');
+if (!response.ok) throw new Error(`Dataset request failed: ${response.status}`);
+const data = await response.json();
 
-const seed = aggregation.placeFirstPart('Block');
-if (!seed.success) throw new Error(seed.error);
-const option = aggregation.getValidPlacementsForPart('Block')[0];
-if (option) {
-  const placed = aggregation.placePartAtConnection(
-    option.parentPartId, option.connectionId, option.partName, option.connectionBId,
-  );
-  if (!placed.success) throw new Error(placed.error);
+const imported = importAggregation({ format: 'core', data });
+if (imported.value === null) {
+  console.error(imported.diagnostics);
+  throw new Error('The aggregation could not be loaded.');
 }
-console.log(aggregation.getParts().length);
-const saved = aggregation.toData(); // Full core JSON, ready for JSON.stringify().
+
+const assembly = imported.value;
+for (const warning of imported.diagnostics) {
+  console.warn(`${warning.code} at ${warning.path}: ${warning.message}`);
+}
+
+console.log('Placed Parts:', assembly.getParts().length);
+console.log('Available Part types:', assembly.getBaseParts().map(part => part.name));
 ```
 
-Coordinates and tolerances use your model units; no automatic scaling occurs.
-Connections use right-handed frames. The `Plane` constructor takes **origin,
-X-axis, Z-axis**. Local Z is the connection normal, independent of camera up.
-Part construction assigns owners/IDs to the supplied Connection objects in place;
-use separate connections for independent base Parts.
+For a file upload, obtain `data` with `JSON.parse(await file.text())` instead.
+Network and JSON parsing errors belong to your application's load handler.
 
-For random growth, call `aggregation.aggregate_rnd(10)` to try to add ten more
-Parts. Check the returned `true`/failure message and actual placed count; stock,
-rules and collisions can prevent reaching the requested number.
+`importAggregation` returns `{ value, diagnostics }`. An error gives `value: null`;
+warnings may accompany a valid Aggregation. Each issue has a severity, code, path
+and message. Replace the console/error handling above with your upload panel or
+other UI, and review warnings before adopting the result. They can disclose omitted
+native values or metadata that the supported reader cannot retain. The input record
+stays unchanged.
 
-## Load and save Grasshopper-Wasp data
+Handle this result at the import boundary, then keep `assembly` as your application's
+runtime model. There is no required unwrapping helper around ordinary model calls.
+[Import contracts and supported formats](REFERENCE.md#explicit-serialized-import).
 
-```js
-import { Aggregation } from 'webwaspjs';
+## Display it in your application
 
-// aggregationData is parsed Full/Light core JSON from a supported Wasp export.
-const assembly = Aggregation.fromData(aggregationData);
-const full = assembly.toData();
-const light = assembly.toData(false);
-```
-
-Full and Light exports preserve the supported core state. The separate compact
-`toFileData()` format needs external base Parts/rules when loaded and carries less
-state. See [data formats and usage](REFERENCE.md#reading-and-exporting-data).
-
-## Render in a browser
-
-Give the container an explicit size, then create the viewer after it exists:
+You can use your own Three.js renderer: each placed Part exposes its model-coordinate
+mesh as `part.geo`. The library also includes a basic Z-up viewer:
 
 ```html
 <div id="wasp-viewer" style="width: 100%; height: 480px"></div>
@@ -109,80 +89,123 @@ import { Visualizer } from 'webwaspjs';
 
 const viewer = new Visualizer('#wasp-viewer');
 for (const part of assembly.getParts()) viewer.addEntity(part);
-// Add/remove viewer entities after subsequent model edits.
+
 // Call viewer.dispose() when the view is unmounted.
 ```
 
-The viewer uses Z-up, DOM and WebGL. Core construction/serialization also work in
-Node.js; constructing `Visualizer` requires a browser. Picking, previews, UI and
-application state belong to the consuming application.
+Placed geometry already includes its placement; rendering it does not require
+applying `part.transformation` again. Viewer clones share geometry/materials with
+the model. Selection, picking, overlays and UI state belong to your application.
+See [viewer integration and resource ownership](REFERENCE.md#visualizer-and-host-integration).
 
-## Unreleased scalar Field source pack
+## Inspect and edit the assembly
 
-The current source adds a `Field` class and Mode-0 `aggregate_field` growth,
-including rotated scalar grids, named channels and Full/Light continuation.
-These additions are not in published 0.3.10. See the
-[scalar Field contracts](REFERENCE.md#scalar-fields-unreleased-source).
+Use the imported Aggregation directly for model operations:
 
-Checked `createFieldGrid`, `createField` and `orientField` Operations create bounded
-oriented grids, populate explicit scalar samples and map them between frames.
-They share the authoring diagnostics/validation layer and preserve supplied baked
-masks; boundary remasking remains unsupported. See the
-[Field workflow contracts](REFERENCE.md#checked-field-workflows).
+| Task | API |
+| --- | --- |
+| Read placed Parts and reusable definitions | `assembly.getParts()`, `assembly.getBaseParts()` |
+| Inspect open attachment slots | `assembly.getOpenConnections()` |
+| Preview valid attachments for a type | `assembly.getValidPlacementsForPart(name)` |
+| Apply an attachment | `assembly.placePartAtConnection(...)` |
+| Remove a Part and its dependent descendants | `assembly.removePartFromAggregation(id)` |
+| Attempt random growth | `assembly.aggregate_rnd(count)` |
 
-This source also temporarily omits explicitly typed `RhinoCommonObject` attribute
-values from runtime data and exports. Original input files remain unchanged.
-Other supported values in mixed attributes still move with their Parts.
+For example, choose an available type and apply one valid attachment:
 
-## Shared authoring Operations (unreleased source)
+```js
+const basePart = assembly.getBaseParts()[0];
+const option = basePart && assembly.getValidPlacementsForPart(basePart.name)[0];
 
-`createPart(options)` and `createConnectionsFromPlanes(options)` use explicit
-workflow validators and return `{ value, diagnostics }` for applications and dataset
-scripts. Part creation requires an explicit collider and copies geometry and
-connections before invoking core. Direct core constructors accept prepared inputs;
-they do not promise the same authoring checks or failure atomicity. See the
-[creation workflow contracts](REFERENCE.md#shared-creation-workflows-unreleased-source).
-Additional checked source APIs create Colliders, Rules (including text), Attributes,
-SmartAttributes and the supported AdvancedPart subset. These additions are not
-included in published 0.3.10.
+if (option) {
+  const placed = assembly.placePartAtConnection(
+    option.parentPartId, option.connectionId, option.partName, option.connectionBId,
+  );
+  if (placed.success) {
+    console.log('Added Part:', placed.part.id);
+    // Add placed.part to your renderer, or call viewer.addEntity(placed.part).
+  } else {
+    console.warn(placed.error);
+  }
+}
+```
 
-## Semantic queries (unreleased source)
+An empty aggregation can be seeded with `assembly.placeFirstPart(name)`.
+Placement returns `{ success, part?, error? }`; random growth returns `true` or a
+stopped-growth message. Check actual results because rules, collisions and stock
+can limit growth. Model changes do not automatically update a renderer: add/remove
+view entities after successful edits. Keep the Aggregation as the owner of graph,
+IDs and connection occupancy. [Aggregation API](REFERENCE.md#aggregation-interface).
 
-`getAttributeValuesByName({ part, name })` returns a copied value snapshot, with
-explicit missing/empty/duplicate information. `filterPartsByName({ parts, names })`
-returns ordered groups and masks containing live Part references. Both use checked
-results; see [ownership and query contracts](REFERENCE.md#semantic-queries-unreleased-source).
-These source additions are not part of published 0.3.10.
+## Save the result
 
-## Supported scope and compatibility
+```js
+const fullData = assembly.toData();
+const lightData = assembly.toData(false);
+const serialized = JSON.stringify(fullData, null, 2);
+```
 
-The current source targets GH-Wasp **0.7.003**, with tested subsets rather than
-complete Rhino/Grasshopper parity:
+Your application chooses how to download or persist `serialized`. Full includes
+placed geometry; Light reconstructs it from the embedded base definitions and
+placement transforms when reloaded. Both preserve supported assembly state.
+Loading does not restore an RNG cursor. [Transport and ownership details](REFERENCE.md#reading-and-exporting-data).
 
-- Mode 0 aggregation, directed rules, deterministic/manual and random placement.
-- Parts, connections, primary colliders and sequence/full-graph queries.
+## Importing compact Save/Load data
+
+Compact data is a separate format. It needs external runtime base Parts and rules:
+
+```js
+const compactImport = importAggregation({
+  format: 'compact', data: compactData, baseParts, rules, seed: 42,
+});
+```
+
+Handle `compactImport.value` and `compactImport.diagnostics` as in the first example.
+The importer uses the explicit format and does not try another one after a failure.
+Compact data carries less state and cannot preserve Fields or inventory. Prefer
+Full/Light core JSON for a self-contained application dataset. Direct
+`Aggregation.fromData` and `loadAggregation` are also available with throwing
+contracts. [Compact requirements](REFERENCE.md#explicit-serialized-import).
+
+## Dataset producers and additional workflows
+
+Applications that also author reusable definitions can use the shared creation
+Operations and `preflightDataset` before export. These apply authoring policies
+separately from legacy imports. Core constructors accept prepared inputs.
+See [creation workflows](REFERENCE.md#shared-creation-workflows-unreleased-source)
+and [producer preflight](REFERENCE.md#producer-preflight).
+
+Named metadata/Part queries and scalar Field workflows are available when needed;
+their inputs, diagnostics and ownership are described in the
+[reference guide](REFERENCE.md). They do not need to wrap every application action.
+
+## Supported scope
+
+The library targets the supported subset of GH-Wasp **0.7.003**:
+
+- Mode 0 placement/growth, directed rules, Parts, connections, colliders and graph state.
 - Typed Attributes, SmartAttribute validity and Mode-0 PartCatalog inventory.
-- Limited AdvancedPart support for additional colliders in Mode 1.
+- Scalar Fields and named channels for Mode-0 growth without inventory.
+- The additional-collider AdvancedPart subset in Mode 1.
 
-Scalar Fields are limited to the unreleased Mode-0 pack described above.
-Graph-Grammar aggregation, global/local constraint systems and recursive Part
-hierarchies are outside this scope. Unsupported payloads
-are rejected rather than treated as fully supported. Collision checks test mesh
-surfaces, not general solid-volume containment. Equal Python/JS seeds do not imply
-the same random sequence, and loading does not restore an RNG cursor.
+Coordinates and tolerances use model units without automatic scaling. Connection
+frames are right-handed; `Plane` takes origin, X-axis and Z-axis. Collision checks
+test mesh surfaces rather than general solid containment. Mesh imports use Float32
+buffers, so geometric roundtrips should use appropriate tolerances.
 
-The [reference guide](REFERENCE.md) defines connection frames, geometry ownership,
-inventory and supported transport formats. Compatibility with Grasshopper applies
-to the documented subset.
+Boundary remasking, tensors, global/local constraints, graph-grammar aggregation
+and recursive Part hierarchies remain outside the supported scope. Explicitly typed
+`RhinoCommonObject` Attribute values are omitted under the current native-value
+policy; checked import reports this loss. Other supported values and original input
+records remain. See the [reference](REFERENCE.md) for exact capability boundaries.
 
 ## Reference and development
 
-The [reference guide](REFERENCE.md) documents public exports, geometry/ownership conventions,
-data formats and compatibility limits. Import public APIs from `webwaspjs`;
-package subpath imports are not exposed.
+The [reference guide](REFERENCE.md) owns detailed API, geometry, diagnostics and
+format contracts. [Release notes](RELEASE_NOTES.md) describe version changes and
+migration. Import public APIs from `webwaspjs`; package subpaths are not exposed.
 
-For source development and release checks, see
-[CONTRIBUTING.md](https://github.com/winroger/waspjs/blob/main/CONTRIBUTING.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for source development and package checks.
 Report reproducible issues in the [issue tracker](https://github.com/winroger/waspjs/issues).
 
 ## Related projects

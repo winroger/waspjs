@@ -45,8 +45,8 @@ host-adapter guards, but do not add bulk authoring scans to every constructor.
 Core must not import Operations or the workflow validation layer.
 
 Collect reusable workflow checks in `src/validation/`. Operations call them, apply
-component defaults/broadcasting, prepare ownership and invoke core. A future dataset
-preflight should reuse those checks. Validators and diagnostic utilities remain
+component defaults/broadcasting, prepare ownership and invoke core. Dataset producer
+preflight composes those checks. Validators and diagnostic utilities remain
 internal rather than creating another package-root API. Applications own UI/session
 controls, files and domain-specific product policy.
 

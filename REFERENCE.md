@@ -28,6 +28,7 @@ TypeScript declaration files and a runtime JSON-schema validator are not include
 | `createAttribute`, `createSmartAttribute` | Unreleased checked typed/static attribute authoring |
 | `createFieldGrid`, `createField`, `orientField` | Unreleased checked scalar-grid authoring, population and frame orientation |
 | `loadAggregation` | Compact reconstruction with external base Parts and rules |
+| `preflightDataset`, `importAggregation` | Unreleased runtime producer checks and checked explicit core/compact import |
 | `meshToData`, `meshFromData`, `transformToData`, `transformFromData`, `PlaneToPlane`, `checkMeshesIntersection` | Geometry and transport utilities |
 | `Visualizer` | Browser-only Z-up viewer |
 | `types` | Empty runtime object; JSDoc shapes are comments |
@@ -41,7 +42,8 @@ geometry adapters are not part of the package exports.
 These Operations provide the checked authoring boundary for applications and dataset
 producers. Explicit reusable validators live in `src/validation/`; core constructors
 accept prepared runtime inputs and retain their GH-aligned behavior. The validators
-are internal, not additional package-root exports or a dataset-wide preflight API.
+are internal; the composed dataset preflight is described
+[separately](#dataset-preflight-and-explicit-import-unreleased-source).
 
 ```js
 const connections = createConnectionsFromPlanes({ planes, types: ['end'] });
@@ -276,7 +278,115 @@ updates the supplied viewer after edits. It requires a viewer when an edit succe
 may stop below the target, and resolves without a count. Direct model operations
 do not update viewers automatically.
 
+## Dataset preflight and explicit import (unreleased source)
+
+These two workflows serve different inputs. Both return `{ value, diagnostics }`;
+errors yield null, and warnings may accompany success. They collect independent
+issues before dependent construction and leave caller inputs unchanged. Arbitrary
+custom getters/method overrides are outside the checked-input contract.
+
+```js
+import { preflightDataset, importAggregation } from 'webwaspjs';
+
+// parts/rules are reusable runtime definitions; fields/catalog are optional.
+const checked = preflightDataset({ parts, rules, fields, catalog });
+if (checked.value !== null) {
+  console.log(checked.value); // { partCount, ruleCount, fieldCount }
+  // Producer chooses its assembly name, seed, export format and persistence.
+}
+
+const loaded = importAggregation({ format: 'core', data: parsedFullOrLight });
+if (loaded.value !== null) console.log(loaded.value.getParts());
+
+const compact = importAggregation({
+  format: 'compact', data: parsedCompact, baseParts: parts, rules, seed: 42,
+});
+```
+
+### Producer preflight
+
+`preflightDataset({ parts, rules=[], fields=[], catalog=null, mode=0,
+tolerance=0.002, maxFieldSamples=1000000 })` accepts a nonempty array of runtime
+Part/AdvancedPart definitions, runtime Rules, scalar Fields and an optional
+PartCatalog. It does not accept raw JSON records or arbitrary creation-option objects.
+On success it returns only independent counts, retaining no runtime references and
+constructing no Part/Aggregation or display/collider buffers. Existing Attribute
+validators may prepare independent value records and temporary Attribute models.
+
+Checks compose existing Part/frame/mesh/Attribute/AdvancedPart/Rule/Field/catalog
+validators. They include new-authoring names, unique base/Field names, sequential
+Connection IDs/owners, rule endpoints, supported geometry/collections, finite current
+center/dimension and scalar grids. Every non-null Part field name must resolve to a
+supplied Field even for a single channel. Named empty grids warn: transport is valid,
+but they cannot drive growth. Each Field uses the configurable authoring sample cap;
+null/malformed caps fail. Catalog checks use **live remaining stock**, rather than
+its potentially stale original amounts list; entries must reference supplied Parts.
+An explicitly supplied empty inventory is outside this authoring preflight contract.
+
+Mode is numeric 0 or 1; Fields and inventory each require Mode 0 and cannot be combined.
+The additional-collider AdvancedPart subset remains supported without enabling new
+constraint behavior. Tolerance is positive finite model-unit advice, not a geometry
+repair. Unknown finite Attribute metadata follows the existing creation checks.
+Public edits are inspected afresh; no cross-call validation cache is used.
+
+Preflight does not inspect placed graph/parent state, prove collision/solid/engineering
+validity, produce transport records, serialize an application envelope or change
+owners/IDs. Construct/export an Aggregation using its normal API after inspecting the
+result. Passing preflight does not restore a random cursor or guarantee growth completes.
+
+### Explicit serialized import
+
+`importAggregation({ format, data, baseParts?, rules?, seed?, tolerance? })` requires
+`format: 'core'` for either Full/Light, or `'compact'` for the separate Save/Load format.
+It accepts a parsed finite JSON object, not file text/paths. It never guesses from a
+filename, tries another format after failure, or rewrites the input mode/Fields.
+Unsupported formats/option keys and compact-only options on core imports fail.
+
+Core structural checks accept legacy array/dictionary base/rule collections, supported
+Part discriminators, inline triangle/quad meshes, valid frames, directed references,
+unique base/Field names and current capability combinations. Mesh coordinates must
+fit finite Float32 buffers. Empty simple colliders and legacy names containing reserved
+characters are retained; authoring-only explicit-collider/name/sample-cap policies do
+not apply. The current core dictionary cannot own a base Part named `__proto__`; the
+checked importer rejects that case rather than losing it. This does not restrict a
+placed string ID with that spelling.
+
+Record-local checks run before reconstruction; they are not a complete schema engine.
+The workflow delegates to Aggregation.fromData. Existing reader normalization/recovery
+remains: integer ID conversion, canonical planes, omitted Light geometry recovery,
+sequence handling and missing graph reconstruction. Reconstructed graph/parent/slot
+integrity is checked by the core transport helper. Dependent reconstruction failures
+return `import_failed` at `data` with the reader's message; independent structural
+issues carry record-relative paths such as `data.parts[1].connections[0].plane`.
+
+Compact imports require explicit runtime `baseParts` and `rules` arrays; base names
+must be unique and references resolve. Optional finite numeric seed defaults to null;
+null/omitted positive connection-match tolerance defaults to 0.002 model units.
+`loadAggregation` performs numeric-ID ordering, positive-rigid reconstruction and
+unique parent-connection recovery. Unsupported constrained/AdvancedPart placed
+records, missing bases or ambiguous matches fail. External source definitions and
+input records are unchanged even if later reconstruction fails. Legacy compact ID
+rules remain unchanged; no renumbering or whole-graph ID setter is introduced.
+
+The returned value is an ordinary Aggregation with existing ownership, editing and
+export behavior. Supported envelope/Field/AdvancedPart/Attribute/catalog and graph
+metadata follow their current readers. **This is not a blanket lossless import**:
+`native_value_omitted` discloses the existing typed RhinoCommonObject policy, and
+`unretained_metadata` identifies unknown keys at plain Part/Connection/Rule/mesh/frame/
+Collider or compact locations that the existing reader does not retain. Opaque JSON
+inside supported attributes is not mistaken for typed native geometry. Original
+records remain unchanged; consumers can decline a result with these warnings.
+
+Atlas mode/Field sanitizer policy, Pipe catalog/profile/unit/port mappings, downloads,
+files, repair, UI and application dependency adoption remain outside these workflows.
+Internal validators/adapters remain private; only the two composed workflows are new
+package-root exports. No automatic application migration is performed.
+
 ## Reading and exporting data
+
+For contextual diagnostics and explicit format selection, use the checked
+[import workflow](#dataset-preflight-and-explicit-import-unreleased-source).
+The direct readers below retain their established return/throw conventions.
 
 Full `aggregation.toData()` includes placed display geometry and colliders in
 assembly coordinates. Placement is baked into exported vertices without mutating

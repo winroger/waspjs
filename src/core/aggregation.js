@@ -2,7 +2,7 @@
  * WaspJS — aggregation growth, graph state and reconstruction.
  * Upstream module: src/wasp/core/aggregation.py; intentional differences documented below.
  */
-import { PlaneToPlane, transformToData, distanceToMesh } from './utilities';
+import { PlaneToPlane, transformToData, distanceToMesh, aggregationListFromData, aggregationPartsFromData, assertAggregationState } from './utilities';
 import { Collider } from './collider';
 import { Part, AdvancedPart, PartCatalog } from './part';
 import { Rule } from './rule';
@@ -10,13 +10,6 @@ import { Graph } from './graph.js';
 import { Field } from './field.js';
 import * as THREE from 'three';
 import { Plane } from './plane.js';
-
-function normalizeList(value) {
-    if (!value) return [];
-    if (Array.isArray(value)) return value;
-    if (typeof value === 'object') return Object.values(value);
-    return [];
-}
 
 /** JS-specific guard for the measured mode/AdvancedPart subset. @internal */
 function supportedMode(mode = 0) {
@@ -33,26 +26,6 @@ function supportedMode(mode = 0) {
 function placementCollider(part) {
     return part.collider && (part.collider.geometry.length || part.collider.multiple)
         ? part.collider : new Collider([part.geo]);
-}
-
-function normalizeAggregatedParts(value, sequence = []) {
-    if (!value) return [];
-    if (typeof value !== 'object') throw new Error('Invalid aggregated_parts');
-    if (Array.isArray(value)) {
-        if (!sequence?.length) return value;
-        const keyed = Object.fromEntries(value.map(part => [part.id, part]));
-        if (Object.keys(keyed).length !== value.length) throw new Error('Duplicate part IDs');
-        return normalizeAggregatedParts(keyed, sequence);
-    }
-    if (Array.isArray(sequence) && sequence.length > 0) {
-        const keys = sequence.map(String);
-        if (new Set(keys).size !== keys.length || keys.length !== Object.keys(value).length
-            || keys.some(key => !Object.hasOwn(value, key))) {
-            throw new Error('Invalid aggregated_parts_sequence: missing or duplicate part');
-        }
-        return keys.map(key => value[key]);
-    }
-    return Object.values(value);
 }
 
 function restorePart(partData, base_part = null) {
@@ -84,66 +57,6 @@ function sequenceGraph(parts) {
         if (part.parent !== null) graph.addEdge(part.parent, part.id, part.conn_on_parent, part.conn_to_parent);
     }
     return graph;
-}
-
-// JS-specific import boundary: reject incomplete state instead of losing parts.
-function validateState(aggregation) {
-    const parts = aggregation.aggregated_parts;
-    const byId = new Map();
-    for (const part of parts) {
-        if (!((typeof part.id === 'number' && Number.isSafeInteger(part.id))
-            || (typeof part.id === 'string' && part.id.length > 0)) || byId.has(String(part.id))) {
-            throw new Error('Missing, invalid or duplicate part ID');
-        }
-        byId.set(String(part.id), part);
-        if (new Set(part.active_connections).size !== part.active_connections.length
-            || part.active_connections.some(i => !Number.isInteger(i) || !part.connections[i])) {
-            throw new Error(`Invalid active_connections for ${part.id}`);
-        }
-    }
-    const occupied = new Set();
-    const graph = aggregation.graph.graph_dict;
-    for (const part of parts) {
-        if (!Object.hasOwn(graph, part.id)) throw new Error(`Graph missing part ${part.id}`);
-        if (new Set(part.children.map(String)).size !== part.children.length
-            || part.children.some(id => byId.get(String(id))?.parent !== part.id)) {
-            throw new Error(`Invalid children for ${part.id}`);
-        }
-        if (part.parent !== null) {
-            const parent = byId.get(String(part.parent));
-            const edge = graph[part.parent]?.[part.id];
-            if (!parent || !parent.children.includes(part.id)
-                || !Number.isInteger(part.conn_on_parent) || !parent.connections[part.conn_on_parent]
-                || !Number.isInteger(part.conn_to_parent) || !part.connections[part.conn_to_parent]
-                || !edge || edge.conn_start !== part.conn_on_parent || edge.conn_end !== part.conn_to_parent) {
-                throw new Error(`Invalid parent/connection/graph for ${part.id}`);
-            }
-            for (const key of [`${part.parent}:${part.conn_on_parent}`, `${part.id}:${part.conn_to_parent}`]) {
-                if (occupied.has(key)) throw new Error(`Connection occupied twice: ${key}`);
-                occupied.add(key);
-            }
-        }
-    }
-    const checked = new Set();
-    for (const part of parts) {
-        let current = part;
-        const path = new Set();
-        while (current && !checked.has(current.id)) {
-            if (path.has(current.id)) throw new Error('Cyclic part hierarchy');
-            path.add(current.id);
-            current = current.parent === null ? null : byId.get(String(current.parent));
-        }
-        for (const id of path) checked.add(id);
-    }
-    for (const [node, neighbours] of Object.entries(graph)) {
-        if (!byId.has(node)) throw new Error(`Graph references unknown part ${node}`);
-        for (const edge of Object.values(neighbours)) {
-            if (!byId.get(String(edge.end))?.connections[edge.conn_end]
-                || !byId.get(String(edge.start))?.connections[edge.conn_start]) {
-                throw new Error('Graph references unknown part or connection');
-            }
-        }
-    }
 }
 
 /**
@@ -216,9 +129,9 @@ export class Aggregation {
     const fields = (data.field ?? []).map(raw => Field.fromData(raw));
     if (data.coll_check != null && typeof data.coll_check !== 'boolean') throw new Error('Invalid coll_check');
     const d_name = data['name'];
-        const d_parts = normalizeList(data['parts']).map(raw => restorePart(raw));
+        const d_parts = aggregationListFromData(data['parts']).map(raw => restorePart(raw));
 
-    const d_rules = normalizeList(data['rules']).map(rule => Rule.fromData(rule));
+    const d_rules = aggregationListFromData(data['rules']).map(rule => Rule.fromData(rule));
 
     const d_rnd_seed = data['rnd_seed'];
 
@@ -236,7 +149,7 @@ export class Aggregation {
         'aggregated_parts', 'aggregated_parts_sequence']);
     aggregation._extraData = globalThis.structuredClone(Object.fromEntries(
         Object.entries(data).filter(([key]) => !known.has(key))));
-    const aggregatedPartsData = normalizeAggregatedParts(
+    const aggregatedPartsData = aggregationPartsFromData(
         data['aggregated_parts'],
         data['aggregated_parts_sequence']
     );
@@ -283,7 +196,7 @@ export class Aggregation {
     }
     aggregation.graph = storedGraph && Object.keys(storedGraph).length
         ? Graph.fromData(storedGraph) : sequenceGraph(aggregation.aggregated_parts);
-    validateState(aggregation);
+    assertAggregationState(aggregation);
     for (const part of aggregation.aggregated_parts) {
         if (part.parent === null) continue;
         const parent = aggregation.aggregated_parts.find(p => p.id === part.parent);

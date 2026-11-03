@@ -294,6 +294,96 @@ export function meshFromData(data) {
     return new THREE.Mesh(geometry, material);
 }
 
+/** Internal serialized list/dictionary normalization; preserves legacy empty-list defaults. @internal */
+export function aggregationListFromData(value) {
+    if (!value) return [];
+    if (Array.isArray(value)) return value;
+    if (typeof value === 'object') return Object.values(value);
+    return [];
+}
+
+/** Internal placed-record sequence conversion; no authoring or construction. @internal */
+export function aggregationPartsFromData(value, sequence = []) {
+    if (!value) return [];
+    if (typeof value !== 'object') throw new Error('Invalid aggregated_parts');
+    if (Array.isArray(value)) {
+        if (!sequence?.length) return value;
+        const keyed = Object.fromEntries(value.map(part => [part.id, part]));
+        if (Object.keys(keyed).length !== value.length) throw new Error('Duplicate part IDs');
+        return aggregationPartsFromData(keyed, sequence);
+    }
+    if (Array.isArray(sequence) && sequence.length > 0) {
+        const keys = sequence.map(String);
+        if (new Set(keys).size !== keys.length || keys.length !== Object.keys(value).length
+            || keys.some(key => !Object.hasOwn(value, key))) {
+            throw new Error('Invalid aggregated_parts_sequence: missing or duplicate part');
+        }
+        return keys.map(key => value[key]);
+    }
+    return Object.values(value);
+}
+
+/** Serialized aggregation state integrity after reconstruction; not a constructor scan. @internal */
+export function assertAggregationState(aggregation) {
+    const parts = aggregation.aggregated_parts;
+    const byId = new Map();
+    for (const part of parts) {
+        if (!((typeof part.id === 'number' && Number.isSafeInteger(part.id))
+            || (typeof part.id === 'string' && part.id.length > 0)) || byId.has(String(part.id))) {
+            throw new Error('Missing, invalid or duplicate part ID');
+        }
+        byId.set(String(part.id), part);
+        if (new Set(part.active_connections).size !== part.active_connections.length
+            || part.active_connections.some(i => !Number.isInteger(i) || !part.connections[i])) {
+            throw new Error(`Invalid active_connections for ${part.id}`);
+        }
+    }
+    const occupied = new Set();
+    const graph = aggregation.graph.graph_dict;
+    for (const part of parts) {
+        if (!Object.hasOwn(graph, part.id)) throw new Error(`Graph missing part ${part.id}`);
+        if (new Set(part.children.map(String)).size !== part.children.length
+            || part.children.some(id => byId.get(String(id))?.parent !== part.id)) {
+            throw new Error(`Invalid children for ${part.id}`);
+        }
+        if (part.parent !== null) {
+            const parent = byId.get(String(part.parent));
+            const edge = graph[part.parent]?.[part.id];
+            if (!parent || !parent.children.includes(part.id)
+                || !Number.isInteger(part.conn_on_parent) || !parent.connections[part.conn_on_parent]
+                || !Number.isInteger(part.conn_to_parent) || !part.connections[part.conn_to_parent]
+                || !edge || edge.conn_start !== part.conn_on_parent || edge.conn_end !== part.conn_to_parent) {
+                throw new Error(`Invalid parent/connection/graph for ${part.id}`);
+            }
+            for (const key of [`${part.parent}:${part.conn_on_parent}`, `${part.id}:${part.conn_to_parent}`]) {
+                if (occupied.has(key)) throw new Error(`Connection occupied twice: ${key}`);
+                occupied.add(key);
+            }
+        }
+    }
+    const checked = new Set();
+    for (const part of parts) {
+        let current = part;
+        const path = new Set();
+        while (current && !checked.has(current.id)) {
+            if (path.has(current.id)) throw new Error('Cyclic part hierarchy');
+            path.add(current.id);
+            current = current.parent === null ? null : byId.get(String(current.parent));
+        }
+        for (const id of path) checked.add(id);
+    }
+    for (const [node, neighbours] of Object.entries(graph)) {
+        if (!byId.has(node)) throw new Error(`Graph references unknown part ${node}`);
+        for (const edge of Object.values(neighbours)) {
+            if (!byId.get(String(edge.end))?.connections[edge.conn_end]
+                || !byId.get(String(edge.start))?.connections[edge.conn_start]) {
+                throw new Error('Graph references unknown part or connection');
+            }
+        }
+    }
+}
+
+
 /**
  * JS-specific serialized PartCatalog shape check, called by its transport reader.
  * Creation workflow validation lives separately; mutable-stock rules remain model behavior.

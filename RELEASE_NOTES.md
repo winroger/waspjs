@@ -4,6 +4,13 @@
 
 ### New features
 
+- Add `preflightDataset` for runtime producer batches and `importAggregation` for
+  explicitly selected core Full/Light or compact JSON. Checked results collect
+  contextual input errors, report reader omissions and keep source inputs unchanged.
+  Producer checks reuse authoring validators; legacy imports retain separate name,
+  collider and Field-budget contracts. No files, application manifests, mode repair
+  or additional assembly owner are included.
+
 - Add checked `createFieldGrid`, `createField` and `orientField` workflows: oriented
   mesh bounds, GH resolution/name defaults, configurable allocation caps, explicit
   finite scalar samples and frame orientation. Results use `{ value, diagnostics }`.
@@ -37,6 +44,15 @@
   Catalog combinations, boundary remasking and other Field modes remain rejected.
 
 ### Behavior changes
+
+- Collect Aggregation's serialized list/sequence conversion and reconstructed-state
+  integrity checks in internal Utilities, keeping them on the transport path rather
+  than adding authoring scans to constructors. Compact loading reuses the positive
+  rigid adapter and explicit input/reference checks. Existing `loadAggregation`
+  success/throw conventions remain; malformed/duplicate external definitions and
+  invalid rule references now fail explicitly with code/path/diagnostics. Valid
+  calls need no signature migration. Compact ID normalization remains distinct
+  from Part's missing-ID conversion.
 
 - Field constructors now accept prepared grids without bulk authoring scans.
   Use the new Field Operations for checked authoring or `Field.fromData` for records;

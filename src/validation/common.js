@@ -41,6 +41,12 @@ export function hasErrors(diagnostics) {
     return diagnostics.some(item => item.severity === 'error');
 }
 
+/** @internal Rebase child workflow diagnostics without changing their source objects. */
+export function appendDiagnostics(diagnostics, items, prefix) {
+    diagnostics.push(...items.map(item => ({ ...item,
+        path: prefix + (item.path ? (item.path.startsWith('[') ? '' : '.') + item.path : '') })));
+}
+
 /** @internal Validate workflow option structure before callers read properties. */
 export function validateOptions(options, allowed, diagnostics) {
     if (!options || typeof options !== 'object' || Array.isArray(options)) {

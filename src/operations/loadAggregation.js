@@ -5,7 +5,9 @@
  */
 import { Aggregation } from '../core/aggregation.js';
 import { AdvancedPart } from '../core/part.js';
-import { transformFromData } from '../core/utilities.js';
+import { transformFromData, assertPositiveRigidTransform } from '../core/utilities.js';
+import { validateCompactLoadInputs } from '../validation/imports.js';
+import { throwInputErrors } from '../validation/common.js';
 
 /**
  * Rebuild the compact Save/Load format, retaining IDs without renumbering.
@@ -20,11 +22,9 @@ import { transformFromData } from '../core/utilities.js';
  * @returns {Aggregation}
  */
 export function loadAggregation(data, baseParts, rules, seed = null, tolerance = 0.002) {
-    if (!data.parts || !Array.isArray(baseParts) || !Array.isArray(rules)) {
-        throw new Error('Compact load requires data, base parts and rules');
-    }
-    if (!Number.isFinite(tolerance) || tolerance <= 0) throw new Error('Invalid compact load tolerance');
+    throwInputErrors(validateCompactLoadInputs(data, baseParts, rules, tolerance));
     const byName = new Map(baseParts.map(part => [part.name, part]));
+    // Compact IDs keep empty strings unchanged; Part.fromData's missing-ID coercion differs.
     const idOf = value => typeof value === 'string' && /^[+-]?\d+$/.test(value) ? Number(value) : value;
     // GH compact loading sorts numeric IDs. String IDs are a JS-only extension.
     const entries = Object.entries(data.parts).sort(([a], [b]) => {
@@ -42,13 +42,7 @@ export function loadAggregation(data, baseParts, rules, seed = null, tolerance =
         const transform = transformFromData(raw.transform);
         // Compatibility limitation: reflected/scaled compact reconstruction is
         // outside the measured rigid-frame contract; do not guess its normals.
-        const e = transform.elements;
-        const cols = [[e[0], e[1], e[2]], [e[4], e[5], e[6]], [e[8], e[9], e[10]]];
-        if (!e.every(Number.isFinite) || Math.abs(transform.determinant() - 1) > 1e-5
-            || cols.some(c => Math.abs(c.reduce((sum, x) => sum + x * x, 0) - 1) > 1e-5)
-            || [e[3], e[7], e[11], e[15] - 1].some(v => Math.abs(v) > 1e-5)) {
-            throw new Error('Compact load currently supports rigid positive transforms only');
-        }
+        assertPositiveRigidTransform(transform, 'Compact load');
         const part = base.transform(transform);
         part.id = idOf(id);
         part.parent = idOf(raw.parent ?? null);
