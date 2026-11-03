@@ -271,10 +271,23 @@ surviving IDs and the live placed-array reference are retained. IDs increase wit
 the instance; import computes the next ID from surviving numeric IDs. Deleted-ID
 history is not serialized.
 
+New numeric IDs must be safe integers. The last safe ID (`Number.MAX_SAFE_INTEGER`)
+can be assigned once; later allocation is exhausted. Existing assemblies with that
+surviving ID still load and can be inspected/exported. Explicit placement returns
+`{ success: false, error: 'Part ID range exhausted' }`, single random additions return
+`false`, and random/Field batches return their usual stopped-growth message.
+Rejected allocation does not draw random values, consume inventory, change registered
+state or rebuild/pop Field queues. Earlier successful additions in a batch remain.
+Removal does not rewind the live ID counter, even after removing every Part.
+
 `modifyParts(target, viewer)` asynchronously adjusts toward a total count and
 updates the supplied viewer after edits. It requires a viewer when an edit succeeds,
 may stop below the target, and resolves without a count. Direct model operations
-do not update viewers automatically.
+do not update viewers automatically. Shrinking selects the last leaf in current
+sequence order using parent links, so imported child-before-parent ordering does
+not remove ancestors below the target count. The viewer receives the actual removed
+Parts after each successful model removal; a rejected model removal does not first
+remove a viewer entity. This is not rollback for exceptions thrown by viewer callbacks.
 
 ## Dataset preflight and explicit import
 
@@ -505,7 +518,10 @@ order and duplicates are retained. Type grammar is separate from Graph-Grammar
 aggregation.
 
 `Rule.fromData()` preserves both directed endpoints and normalizes valid integer
-connection IDs to numbers. `Rule.active` is metadata: setting it false does not
+connection IDs to numbers. Null/omitted serialized `active` defaults to `true`,
+matching checked import; explicit `false` is preserved. Checked import rejects other
+nonboolean flags; the direct reader retains its prepared/legacy input contract.
+`Rule.active` is metadata: setting it false does not
 remove an entry from selection. Control usable indices through
 `Connection.active_rules`. Manual placement, candidate queries and random growth
 use that state. Editing a connection-query result's rules array does not change

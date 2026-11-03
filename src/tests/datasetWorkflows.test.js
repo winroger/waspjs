@@ -119,6 +119,40 @@ describe('runtime dataset producer preflight', () => {
 });
 
 describe('checked explicit aggregation import', () => {
+    it.each([undefined, null, true, false])('normalizes rule flag %s without changing endpoints or source', active => {
+        for (const full of [true, false]) {
+            const raw = source().toData(full);
+            for (const rule of raw.rules) {
+                if (active === undefined) delete rule.active;
+                else rule.active = active;
+            }
+            const before = clone(raw), expected = active ?? true;
+            const direct = Rule.fromData(raw.rules[0]);
+            expect(direct.active).toBe(expected);
+            expect(direct.partB).toBe(raw.rules[0].part2);
+            const result = importAggregation({ format: 'core', data: raw });
+            expect(result.diagnostics).toEqual([]);
+            expect(result.value.rules.every(rule => rule.active === expected)).toBe(true);
+            for (const data of [result.value.toData(full), json(result.value.toData(full))]) {
+                const again = importAggregation({ format: 'core', data });
+                expect(again.diagnostics).toEqual([]);
+                expect(again.value.rules.map(r => r.toData())).toEqual(result.value.rules.map(r => r.toData()));
+            }
+            // The stored flag does not gate usable connection rule tables.
+            expect(result.value.placePartAtConnection(1, 0, 'B', 1).success).toBe(true);
+            expect(raw).toEqual(before);
+        }
+    });
+    it.each([0, 1, 'false', [], {}])('rejects malformed checked rule flag %j without coercing legacy readers', active => {
+        const raw = source().toData();
+        raw.rules[0].active = active;
+        const before = clone(raw);
+        const result = importAggregation({ format: 'core', data: raw });
+        expect(result.value).toBeNull();
+        expect(errors(result)).toContainEqual(expect.objectContaining({ code: 'invalid_active', path: 'data.rules[0].active' }));
+        expect(Rule.fromData(raw.rules[0]).active).toEqual(active);
+        expect(raw).toEqual(before);
+    });
     it.each([true, false])('imports core geometry variant %s with continuation and preserved source/envelope/graph metadata', full => {
         const a = source(), raw = json(a.toData(full)); raw.vendor = { keep: [1] };
         raw.graph[0][1].vendor = { edge: 1 };

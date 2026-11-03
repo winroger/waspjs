@@ -106,7 +106,7 @@ export class Aggregation {
       /** @type {Set<string>|null} When non-null, only these part names may be placed randomly. */
       this.activePartTypes = null;
 
-      /** Monotonically increasing counter for unique part IDs. */
+      /** Monotonic numeric ID counter; an unsafe next value means allocation is exhausted. */
       this._nextId = 0;
   }
 
@@ -290,6 +290,7 @@ export class Aggregation {
      * Adjust toward a target count and update the supplied viewer after each edit.
      * A viewer is required when an edit succeeds. Growth can stop below the target;
      * inspect getParts().length for the actual count. This method resolves without a result.
+     * Shrinking removes the last leaf in current sequence order, preserving ancestors.
      * @param {number} newCount Requested total number of placed Parts
      * @param {{addEntity: function(Part): void, removeEntity: function(Part): void}} waspVisualization
      * @returns {Promise<void>}
@@ -309,11 +310,14 @@ export class Aggregation {
             isCount++;
         }
     } else if (difference < 0) {
-        for (let i = difference; i < 0; i++) {
-            isCount--;
-            let partToRemove = this.getParts()[isCount];
-            waspVisualization.removeEntity(partToRemove);
-            this.removePartFromAggregation(partToRemove.id);
+        while (this.getParts().length > newCount) {
+            // Imported sequence order need not be topological. Follow parent links,
+            // as removal does, so one leaf can be removed without overshooting.
+            const parts = this.getParts();
+            const parentIds = new Set(parts.map(part => part.parent));
+            const partToRemove = [...parts].reverse().find(part => !parentIds.has(part.id));
+            if (!partToRemove || !this.removePartFromAggregation(partToRemove.id)) return;
+            for (const removed of this.removed_parts) waspVisualization.removeEntity(removed);
         }
     }
   }
@@ -340,6 +344,16 @@ _catalogAllows(name) {
 }
 
 /**
+ * JS-specific runtime guard: Python integers do not have JS's safe-integer limit.
+ * Stop before draws, queue edits or registration rather than reusing/renumbering IDs.
+ * This is an allocation invariant, not authoring validation. @internal
+ * @returns {boolean}
+ */
+_canAllocateId() {
+    return Number.isSafeInteger(this._nextId);
+}
+
+/**
  * Try to add num Parts; an attached inventory catalog always governs placement.
  * GH counterpart: aggregate_rnd(num, use_catalog=True) when a catalog is present.
  * @param {number} num Number to add, not a target total
@@ -349,6 +363,7 @@ aggregate_rnd(num) {
     let added = 0;
     let loops = 0;
     while (added < num) {
+            if (!this._canAllocateId()) return `Could not place ${num - added} parts`;
             loops += 1;
             if (loops > num * 100) {
                     return `Could not place ${num - added} parts`;
@@ -473,9 +488,11 @@ aggregate_field(count) {
     const fields = this.getFields();
     if (!fields.length) throw new Error('Aggregation has no scalar Field');
     fields.forEach(field => field._requireValues());
+    if (count > 0 && !this._canAllocateId()) return `Could not place ${count} parts`;
     if (this._fieldQueueDirty || fields.some((field, i) => field.revision !== this._fieldRevisions[i])) this.recomputeAggregationQueue();
     let added = 0, attempts = 0;
     while (added < count) {
+        if (!this._canAllocateId()) return `Could not place ${count - added} parts`;
         if (!this.aggregated_parts.length) {
             const names = Object.keys(this.parts).filter(name => !this.activePartTypes || this.activePartTypes.has(name));
             if (!names.length) return `Could not place ${count - added} parts`;
@@ -541,6 +558,7 @@ checkBlockedConnections(part, connectionsOnly = false, customGraph = null, toler
  */
 addFirstPartToAggregation() {
     supportedMode(this.mode);
+    if (!this._canAllocateId()) return false;
     const catalog = this._getCatalog();
     const partKeys = this.activePartTypes
         ? Object.keys(this.parts).filter(k => this.activePartTypes.has(k))
@@ -574,6 +592,7 @@ addFirstPartToAggregation() {
  */
 addPartToAggregation() {
     supportedMode(this.mode);
+    if (!this._canAllocateId()) return false;
     const catalog = this._getCatalog();
     const eligible = catalog ? catalog.parts.filter(name => catalog.canConsume(name)
         && (!this.activePartTypes || this.activePartTypes.has(name))) : null;
@@ -774,6 +793,7 @@ placeFirstPart(partName) {
     if (!catalogPart) {
         return { success: false, error: `Part "${partName}" not found in catalog` };
     }
+    if (!this._canAllocateId()) return { success: false, error: 'Part ID range exhausted' };
     if (!this._catalogAllows(partName)) return { success: false, error: 'Part unavailable in inventory catalog' };
     const partCopy = catalogPart.copy();
     partCopy.connections.forEach(conn => conn.generateRulesTable(this.rules));
@@ -811,6 +831,7 @@ placePartAtConnection(parentPartId, connectionId, partName, connectionBId) {
         r => r && r.partB === partName && r.connectionB === connectionBId
     );
     if (!rule) return { success: false, error: 'No matching rule for this placement' };
+    if (!this._canAllocateId()) return { success: false, error: 'Part ID range exhausted' };
 
     const startingPlane = catalogPart.connections[connectionBId].flip_pln;
     const targetPlane = parentPart.connections[connectionId].pln;

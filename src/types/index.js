@@ -56,7 +56,7 @@
  * @property {number} conn1
  * @property {string} part2
  * @property {number} conn2
- * @property {boolean} active
+ * @property {boolean|null} [active] Null/omitted legacy input defaults to true on reconstruction.
  */
 
 /**

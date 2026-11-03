@@ -2,6 +2,24 @@
 
 <a id="unreleased-source"></a>
 
+## Unreleased
+
+### Bug fixes
+
+- Stop numeric Part ID allocation after the last safe JavaScript integer instead
+  of creating duplicate IDs and overwriting placed records on export. Manual,
+  random and scalar-Field placement retain their result shapes and leave the
+  rejected attempt's assembly state, stock and Field queues unchanged. A batch
+  retains earlier successful additions; existing IDs are not renumbered.
+- Shrink assemblies through `modifyParts()` by removing leaves in current sequence
+  order. Valid reordered imports now reach lower targets without deleting an
+  ancestor's subtree below the target or accessing removed array entries. Viewer
+  removals follow successful model edits and include their actual removal set.
+- Default null/omitted serialized `Rule.active` to `true`, consistently with checked
+  import. Explicit booleans remain unchanged, and raw Full/Light exports can be
+  checked-reimported without undefined flag values. Rule-table selection semantics
+  and transport field names are unchanged.
+
 ## 0.3.11 — prepared, not published
 
 This release candidate adds checked import and authoring workflows and scalar Field

@@ -22,16 +22,15 @@ export class Rule {
     }
 
     /**
-     * Build a rule from serialized data.
+     * Build a rule from serialized data; null/omitted active defaults to true.
      * @param {import('../types').RuleData} data
      * @returns {Rule}
      */
     static fromData(data) {
       // GH-Wasp difference: its pinned reader duplicates part1/conn1 at both ends.
       // Preserve the intended second endpoint; normalize valid integer IDs as GH does.
-      const rule = new Rule(data.part1, parseInt(data.conn1, 10), data.part2, parseInt(data.conn2, 10));
-      rule.active = data.active;
-      return rule;
+      // GH-Wasp difference: retain the checked import default for legacy null/omitted flags.
+      return new Rule(data.part1, parseInt(data.conn1, 10), data.part2, parseInt(data.conn2, 10), data.active ?? true);
     }
 
     /**
