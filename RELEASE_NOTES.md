@@ -1,6 +1,14 @@
 # WaspJS release notes
 
-## Unreleased source
+<a id="unreleased-source"></a>
+
+## 0.3.11 — prepared, not published
+
+This release candidate adds checked import and authoring workflows and scalar Field
+support to the 0.3.10 baseline. It removes redundant Part helpers and changes malformed
+input handling, including breaking API changes despite the patch version. Review
+the behavior changes below before upgrading. Version 0.3.11
+is prepared for review and has not been published.
 
 ### New features
 
@@ -42,6 +50,18 @@
 - Add scalar regular-grid `Field` models and Mode-0 Field-driven aggregation,
   rotated frames, named channels, derived queue lifecycle and Full/Light transport.
   Catalog combinations, boundary remasking and other Field modes remain rejected.
+
+### Bug fixes
+
+- Checked rule creation and dataset preflight report malformed endpoint prerequisites
+  as contextual diagnostics instead of dereferencing invalid Parts. Independent
+  endpoint errors remain visible and caller inputs stay unchanged.
+- Checked import rejects malformed numeric connection references such as `"0-invalid"`
+  before legacy reader conversion. Whole decimal integer strings remain supported
+  where the reader accepts them; fractions, suffixes, whitespace and unsafe integers
+  fail with source paths. Collider geometry references must be in range. Textual
+  Part IDs keep their full value. Direct legacy readers retain their existing parsing;
+  use `importAggregation` for the checked transport boundary.
 
 ### Behavior changes
 
@@ -94,7 +114,14 @@
   transformed; retain original exports when native geometry is needed elsewhere.
 - Scalar Field validation rejects malformed/out-of-box data. Replacing values
   replaces storage; maxima support negative values rather than GH's -1 fallback.
-  Published 0.3.10 and consuming applications are unchanged.
+  Applications adopt this version separately.
+
+### Persistence clarification
+
+Full/Light remains assembly transport, not an exact runtime checkpoint. Reloading
+restarts the serialized seed, omits the active Part-type filter and removed-ID
+history, and rebuilds derived rule tables/Field queues. No snapshot/restore API is
+added. See [runtime-state contracts](REFERENCE.md#persistence-and-runtime-state).
 
 ## 0.3.10
 

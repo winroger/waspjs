@@ -1,8 +1,6 @@
 # WaspJS reference
 
-Contracts for the current source based on `webwaspjs` 0.3.10.
-Scalar Fields and the temporary RhinoCommonObject omission below are unreleased
-source additions; they are not in the published 0.3.10 package. Start with the [README](README.md) for installation
+Contracts for `webwaspjs` 0.3.11. Start with the [README](README.md) for installation
 and an executable example. Version changes and migration instructions are in
 [RELEASE_NOTES.md](RELEASE_NOTES.md).
 
@@ -15,20 +13,20 @@ TypeScript declaration files and a runtime JSON-schema validator are not include
 | Export | Purpose |
 | --- | --- |
 | `Aggregation` | Construct, load, inspect and edit an assembly |
-| `Field` | Unreleased scalar regular-grid model and transport |
+| `Field` | Scalar regular-grid model and transport |
 | `Part`, `AdvancedPart`, `Connection`, `Plane`, `Collider`, `Rule` | Parts and attachment model |
 | `Graph` | Sequence topology and geometric contact-graph queries |
 | `Attribute`, `SmartAttribute`, `getValidSmartAttributes` | Typed attributes and validity queries |
-| `getAttributeValuesByName`, `filterPartsByName` | Unreleased checked runtime-model semantic queries |
+| `getAttributeValuesByName`, `filterPartsByName` | Checked runtime-model semantic queries |
 | `PartCatalog`, `createPartCatalog` | Inventory counts or selection weights |
 | `generateRules` | Directed connection-rule generation |
-| `createPart`, `createConnectionsFromPlanes` | Unreleased checked basic Part/connection authoring |
-| `createCollider`, `createAdvancedPart` | Unreleased checked collision geometry / supported AdvancedPart authoring |
-| `createRule`, `parseRule` | Unreleased directed rule authoring with base-reference validation |
-| `createAttribute`, `createSmartAttribute` | Unreleased checked typed/static attribute authoring |
-| `createFieldGrid`, `createField`, `orientField` | Unreleased checked scalar-grid authoring, population and frame orientation |
+| `createPart`, `createConnectionsFromPlanes` | Checked basic Part/connection authoring |
+| `createCollider`, `createAdvancedPart` | Checked collision geometry / supported AdvancedPart authoring |
+| `createRule`, `parseRule` | Directed rule authoring with base-reference validation |
+| `createAttribute`, `createSmartAttribute` | Checked typed/static attribute authoring |
+| `createFieldGrid`, `createField`, `orientField` | Checked scalar-grid authoring, population and frame orientation |
 | `loadAggregation` | Compact reconstruction with external base Parts and rules |
-| `preflightDataset`, `importAggregation` | Unreleased runtime producer checks and checked explicit core/compact import |
+| `preflightDataset`, `importAggregation` | Runtime producer checks and checked explicit core/compact import |
 | `meshToData`, `meshFromData`, `transformToData`, `transformFromData`, `PlaneToPlane`, `checkMeshesIntersection` | Geometry and transport utilities |
 | `Visualizer` | Browser-only Z-up viewer |
 | `types` | Empty runtime object; JSDoc shapes are comments |
@@ -37,13 +35,13 @@ Core classes own model behavior. Operations provide host-independent workflows,
 including rule generation, compact loading and SmartAttribute queries. Internal
 geometry adapters are not part of the package exports.
 
-## Shared creation workflows (unreleased source)
+## Shared creation workflows
 
 These Operations provide the checked authoring boundary for applications and dataset
 producers. Explicit reusable validators live in `src/validation/`; core constructors
 accept prepared runtime inputs and retain their GH-aligned behavior. The validators
 are internal; the composed dataset preflight is described
-[separately](#dataset-preflight-and-explicit-import-unreleased-source).
+[separately](#dataset-preflight-and-explicit-import).
 
 ```js
 const connections = createConnectionsFromPlanes({ planes, types: ['end'] });
@@ -61,9 +59,9 @@ Both return `{ value, diagnostics }`. Errors yield `value: null`; warnings can
 accompany a valid result. Every diagnostic carries `severity` (`error` or `warning`),
 `code`, `path` and `message`. Paths are relative to the options object, such as
 `planes[1].xaxis` or `connections[0].type`; an empty path refers to the operation as
-a whole. Independent input issues are collected; dependent construction stops on
-error. Unexpected construction failures also yield no result. Unknown option keys
-are rejected. Objects with arbitrary overriding getters/methods are outside this
+a whole. Independent input issues are collected; invalid prerequisites prevent
+dependent reference checks and construction. Unexpected construction failures also
+yield no result. Unknown option keys are rejected. Objects with arbitrary overriding getters/methods are outside this
 workflow contract.
 
 `createConnectionsFromPlanes({ planes, types = [] })` requires a nonempty array of
@@ -112,7 +110,7 @@ Dataset-wide unique names/rule references, format dispatch, application metadata
 files, UI and undo are outside these two workflows. Host code owns presentation
 and persistence; model methods still own runtime editing and queries.
 
-### Additional checked creation workflows (unreleased source)
+### Additional checked creation workflows
 
 These use the same `{ value, diagnostics }` convention and validate before preparing
 independent inputs. Validators remain internal. Existing core/transport behavior is
@@ -151,7 +149,7 @@ creation. Attribute transport/mask guards and AdvancedPart unsupported-feature g
 are retained to avoid unsupported import or mutated runtime semantics. This is a
 reviewed boundary, not a blanket removal of every core guard.
 
-## Semantic queries (unreleased source)
+## Semantic queries
 
 These are checked read-only workflows for runtime `Part`/`AdvancedPart` objects.
 They return `{ value, diagnostics }`, with null on malformed input and warnings for
@@ -236,10 +234,10 @@ invalid or unsupported state. Instance methods require an Aggregation object.
 | `placePartAtConnection(parentId, connectionId, name, connectionBId)` | Apply an explicit attachment |
 | `setActivePartTypes(names)` | Restrict random growth; `null`/`undefined` permits all base types |
 | `aggregate_rnd(count)` | Attempt to add `count` additional Parts |
-| `aggregate_field(count)` | Unreleased: add Parts using scalar Field priority, Mode 0 without catalog |
-| `getFields()` | Unreleased: new array of live Field models in configuration order |
-| `recomputeAggregationQueue()` | Unreleased: rebuild Field candidates from current active slots/rules |
-| `computeNextWithField(part)` | Unreleased: append scored candidates at a registered placed Part |
+| `aggregate_field(count)` | Add Parts using scalar Field priority, Mode 0 without catalog |
+| `getFields()` | New array of live Field models in configuration order |
+| `recomputeAggregationQueue()` | Rebuild Field candidates from current active slots/rules |
+| `computeNextWithField(part)` | Append scored candidates at a registered placed Part |
 | `removePartFromAggregation(id)` | Remove a Part and its dependent descendants |
 | `toData(includeGeometry = true)` | Export Full or Light core data |
 | `toFileData()` | Export compact data requiring external bases and rules |
@@ -278,7 +276,7 @@ updates the supplied viewer after edits. It requires a viewer when an edit succe
 may stop below the target, and resolves without a count. Direct model operations
 do not update viewers automatically.
 
-## Dataset preflight and explicit import (unreleased source)
+## Dataset preflight and explicit import
 
 These two workflows serve different inputs. Both return `{ value, diagnostics }`;
 errors yield null, and warnings may accompany success. They collect independent
@@ -351,6 +349,19 @@ not apply. The current core dictionary cannot own a base Part named `__proto__`;
 checked importer rejects that case rather than losing it. This does not restrict a
 placed string ID with that spelling.
 
+Numeric connection references must be nonnegative safe integers. Where core readers
+accept integer strings, the checked importer also accepts complete decimal integer
+tokens with an optional sign and leading zeros (for example `"+00"` or `"01"`).
+Whitespace, suffixes, fractional/exponent strings, empty strings, booleans and unsafe
+integers are rejected before reader conversion. A JSON number such as `1e0` is already
+the integer `1`; its original spelling is not available after parsing. Collider
+`valid_connections` entries index collider geometry, not Part connections, and must
+be in range. Serialized Connection IDs additionally allow the unassigned `-1`
+sentinel. Core Part active/parent-connection indices use the same integer-token
+checks; compact active slots retain their existing numeric-only contract. Part IDs
+and parent/child Part references remain distinct from connection indices; textual
+identifiers such as `42-beam` are not truncated.
+
 Record-local checks run before reconstruction; they are not a complete schema engine.
 The workflow delegates to Aggregation.fromData. Existing reader normalization/recovery
 remains: integer ID conversion, canonical planes, omitted Light geometry recovery,
@@ -385,7 +396,7 @@ package-root exports. No automatic application migration is performed.
 ## Reading and exporting data
 
 For contextual diagnostics and explicit format selection, use the checked
-[import workflow](#dataset-preflight-and-explicit-import-unreleased-source).
+[import workflow](#dataset-preflight-and-explicit-import).
 The direct readers below retain their established return/throw conventions.
 
 Full `aggregation.toData()` includes placed display geometry and colliders in
@@ -531,7 +542,7 @@ are already placed; import does not transform them twice. An omitted instance
 attribute field inherits transformed base values; an explicit empty array stays empty.
 InternalTransform and general RhinoCommon runtime objects are unsupported.
 
-**Unreleased temporary native-object policy:** values explicitly typed
+**Temporary native-object policy:** values explicitly typed
 `RhinoCommonObject` are omitted on Attribute/SmartAttribute construction/import,
 Part copying and runtime export, even when static. Other values in a mixed list,
 attribute envelopes and SmartAttribute masks remain. An attribute containing only
@@ -558,7 +569,7 @@ It does not use active slots, colliders or the graph; an interior point away fro
 surfaces can be free. Empty queried meshes throw. `connectionsOnly=true` and custom
 graphs are unsupported. Visibility and scene-parent transforms are excluded.
 
-## Scalar Fields (unreleased source)
+## Scalar Fields
 
 ### Checked Field workflows
 
@@ -578,7 +589,7 @@ if (gridResult.value !== null) {
 ```
 
 All three return `{ value, diagnostics }`, with null on errors and optional warnings
-on success, using the shared [checked-result convention](#shared-creation-workflows-unreleased-source).
+on success, using the shared [checked-result convention](#shared-creation-workflows).
 They accept runtime models/Three.js instances from the same compatible installation,
 reject unknown options, validate before copying, and preserve source inputs on failure.
 Reusable workflow checks live in `src/validation/fields.js`; they are internal.
@@ -802,7 +813,33 @@ existing edge. Attribute-driven graph export throws.
 Random growth uses Mulberry32 with an unsigned 32-bit seed. The seed is serialized;
 the RNG cursor and random Part-type filter are not. Loading restarts the seed,
 not the previous draw position. Equal Python/JavaScript seeds do not imply equal
-assemblies. Explicit placement supports deterministic continuation.
+assemblies. Explicit placement using named attachment identifiers is available
+without relying on the random draw sequence.
+
+### Persistence and runtime state
+
+Full/Light transport is a saved assembly representation, not an exact in-memory
+checkpoint. It preserves supported placed IDs/parenting/graph, geometry, attributes,
+remaining catalog quantities, scalar Fields, mode and collision settings. Reloading
+reconstructs models rather than cloning every mutable runtime detail:
+
+| State | Reload behavior |
+| --- | --- |
+| RNG seed / cursor | Seed is retained; draws restart from that seed |
+| Active Part-type filter | Not stored; reapply `setActivePartTypes` after loading if required |
+| Removed Parts / next ID | Removal history is omitted; next ID is computed from surviving numeric IDs, so previously removed IDs may be reused |
+| Connection rule tables | Derived again from rules; custom runtime edits to active-rule tables are not checkpointed |
+| Field candidate queue | Derived again when needed; original queue history is not stored |
+| Geometry and resources | Mesh buffers are reconstructed with Float32 precision; materials, viewer resources and custom runtime objects are not persisted |
+
+Keep the live Aggregation for continued computation when its current random sequence,
+filters and ID history matter. For a detached saved record, serialize with
+`JSON.stringify(assembly.toData())`; raw `toData()` results can still expose the
+Collider `valid_connections` array reference described in its contract. Loading a
+saved record does not promise identical subsequent random growth. Applications own
+undo/history and any state they choose to reapply; WaspJS supplies no exact runtime
+snapshot/restore API. Candidate queries already provide independent preview Parts
+without registering them or consuming inventory.
 
 ## Visualizer and host integration
 

@@ -15,6 +15,22 @@ const partKeys = new Set(['class_type', 'name', 'id', 'geometry', 'field', 'conn
     'collider', 'transform', 'dim', 'parent', 'conn_on_parent', 'conn_to_parent', 'children', 'attributes',
     'is_constrained', 'supports', 'sub_parts', 'adjacency_const', 'orientation_const', 'hierarchy_level']);
 
+/** @internal Check the complete token before legacy readers can truncate it. Not for Part IDs. */
+function connectionIndex(value, allowString = true) {
+    const number = typeof value === 'string' && allowString && /^[+-]?\d+$/.exec(value)?.[0] === value ? Number(value) : value;
+    return Number.isSafeInteger(number) && number >= 0 ? number : NaN;
+}
+
+/** @internal Core Part readers accept integer strings; compact active slots remain numeric. */
+function activeConnections(raw, path, diagnostics, allowString = true) {
+    if (!Array.isArray(raw)) {
+        issue(diagnostics, 'invalid_connections', path, 'Expected active connection indices'); return;
+    }
+    raw.forEach((value, i) => {
+        if (!Number.isSafeInteger(connectionIndex(value, allowString))) issue(diagnostics, 'invalid_connection_id', `${path}[${i}]`, 'Expected a nonnegative safe integer connection index');
+    });
+}
+
 /** @internal Preserve array/dictionary records and their actual input paths. */
 function records(value, path, diagnostics, optional = false) {
     if (value == null && optional) return [];
@@ -63,6 +79,10 @@ function connections(raw, path, diagnostics) {
         const at = `${path}[${i}]`;
         if (!object(c)) { issue(diagnostics, 'invalid_connection', at, 'Expected a Connection record'); return; }
         if (typeof c.type !== 'string') issue(diagnostics, 'invalid_type', `${at}.type`, 'Expected a string type');
+        // -1 is the unassigned Connection sentinel; Part readers subsequently assign sequential IDs.
+        if (c.id != null && c.id !== -1 && c.id !== '-1' && !Number.isSafeInteger(connectionIndex(c.id))) {
+            issue(diagnostics, 'invalid_connection_id', `${at}.id`, 'Expected a nonnegative safe integer connection ID or -1');
+        }
         try { Plane.fromData(c.plane); } catch (error) { issue(diagnostics, 'invalid_plane', `${at}.plane`, error.message); }
         if (object(c.plane)) warnUnretained(c.plane, new Set(['origin', 'xaxis', 'yaxis', 'zaxis']), `${at}.plane`, diagnostics);
         warnUnretained(c, new Set(['plane', 'type', 'part', 'id']), at, diagnostics);
@@ -76,7 +96,11 @@ function colliderData(raw, path, diagnostics) {
     else raw.geometry.forEach((m, i) => meshData(m, `${path}.geometry[${i}]`, diagnostics));
     connections(raw.connections, `${path}.connections`, diagnostics);
     if (!Array.isArray(raw.valid_connections)) issue(diagnostics, 'invalid_connections', `${path}.valid_connections`, 'Expected connection indices');
-    else if (raw.valid_connections.some(n => !Number.isSafeInteger(parseInt(n, 10)) || parseInt(n, 10) < 0)) issue(diagnostics, 'invalid_connections', `${path}.valid_connections`, 'Expected nonnegative integer connection indices');
+    else raw.valid_connections.forEach((value, i) => {
+        const index = connectionIndex(value), at = `${path}.valid_connections[${i}]`;
+        if (!Number.isSafeInteger(index)) issue(diagnostics, 'invalid_connection_id', at, 'Expected a nonnegative safe integer collider geometry index');
+        else if (Array.isArray(raw.geometry) && index >= raw.geometry.length) issue(diagnostics, 'unknown_connection', at, 'Collider geometry index does not exist');
+    });
     for (const key of ['multiple', 'check_all']) {
         if (raw[key] !== undefined && typeof raw[key] !== 'boolean') issue(diagnostics, 'invalid_flag', `${path}.${key}`, 'Expected a boolean');
     }
@@ -111,8 +135,10 @@ function partData(raw, path, diagnostics, bases = null) {
     if (raw.hierarchy_level != null && raw.hierarchy_level !== 0) issue(diagnostics, 'unsupported_hierarchy', `${path}.hierarchy_level`, 'Only hierarchy level zero is supported');
     if (raw.class_type === 'Part' && raw.is_constrained) issue(diagnostics, 'unsupported_constraint', `${path}.is_constrained`, 'Constrained plain Parts are unsupported');
     if (raw.attributes != null && !Array.isArray(raw.attributes)) issue(diagnostics, 'invalid_attributes', `${path}.attributes`, 'Expected an Attribute array');
-    for (const key of ['active_connections', 'children']) {
-        if (raw[key] != null && !Array.isArray(raw[key])) issue(diagnostics, 'invalid_collection', `${path}.${key}`, 'Expected an array');
+    if (raw.children != null && !Array.isArray(raw.children)) issue(diagnostics, 'invalid_collection', `${path}.children`, 'Expected an array');
+    if (raw.active_connections != null) activeConnections(raw.active_connections, `${path}.active_connections`, diagnostics);
+    for (const key of ['conn_on_parent', 'conn_to_parent']) {
+        if (raw[key] != null && !Number.isSafeInteger(connectionIndex(raw[key]))) issue(diagnostics, 'invalid_connection_id', `${path}.${key}`, 'Expected a nonnegative safe integer connection index or null');
     }
     if (raw.transform != null) {
         try {
@@ -177,7 +203,7 @@ export function validateAggregationImport(options) {
         for (const { raw, path } of records(data.parts, 'data.parts', diagnostics)) {
             if (!named(raw, path, diagnostics)) continue;
             if (raw.is_constrained) issue(diagnostics, 'unsupported_constraint', `${path}.is_constrained`, 'Constrained compact parts are not implemented');
-            if (!Array.isArray(raw.active_connections)) issue(diagnostics, 'invalid_connections', `${path}.active_connections`, 'Expected active connection indices');
+            activeConnections(raw.active_connections, `${path}.active_connections`, diagnostics, false);
             try { assertPositiveRigidTransform(transformFromData(raw.transform), 'Compact load'); }
             catch (error) { issue(diagnostics, 'invalid_transform', `${path}.transform`, error.message); }
             warnUnretained(raw, new Set(['name', 'transform', 'parent', 'children', 'active_connections', 'is_constrained']), path, diagnostics);
@@ -201,8 +227,8 @@ export function validateAggregationImport(options) {
     const refs = bases.filter(object).map(p => ({ name: p.name, connections: Array.isArray(p.connections) ? p.connections.map((_, id) => ({ id })) : [] }));
     for (const { raw, path } of records(data.rules, 'data.rules', diagnostics, true)) {
         if (!object(raw)) { issue(diagnostics, 'invalid_rule', path, 'Expected a Rule record'); continue; }
-        const ruleIssues = validateRuleCreation({ partA: raw.part1, connectionA: parseInt(raw.conn1, 10),
-            partB: raw.part2, connectionB: parseInt(raw.conn2, 10), active: raw.active ?? true, parts: refs });
+        const ruleIssues = validateRuleCreation({ partA: raw.part1, connectionA: connectionIndex(raw.conn1),
+            partB: raw.part2, connectionB: connectionIndex(raw.conn2), active: raw.active ?? true, parts: refs });
         const keys = { partA: 'part1', connectionA: 'conn1', partB: 'part2', connectionB: 'conn2' };
         ruleIssues.forEach(d => diagnostics.push({ ...d, path: d.path === 'parts' ? 'data.parts' : `${path}.${keys[d.path] ?? d.path}` }));
         warnUnretained(raw, new Set(['part1', 'conn1', 'part2', 'conn2', 'active']), path, diagnostics);

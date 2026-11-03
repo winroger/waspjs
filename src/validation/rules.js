@@ -8,12 +8,15 @@ export function validateRuleCreation({ partA, connectionA, partB, connectionB, p
     if (!Array.isArray(parts) || !parts.length) issue(diagnostics, 'invalid_parts', 'parts', 'Provide base Parts for endpoint validation');
     for (const side of ['A', 'B']) {
         const name = side === 'A' ? partA : partB, id = side === 'A' ? connectionA : connectionB;
-        if (typeof name !== 'string' || !name.length) issue(diagnostics, 'invalid_part_name', `part${side}`, 'Provide an endpoint Part name');
-        if (!Number.isSafeInteger(id) || id < 0) issue(diagnostics, 'invalid_connection_id', `connection${side}`, 'Expected a nonnegative safe integer index');
-        if (!Array.isArray(parts)) continue;
+        const validName = typeof name === 'string' && name.length > 0;
+        const validId = Number.isSafeInteger(id) && id >= 0;
+        if (!validName) issue(diagnostics, 'invalid_part_name', `part${side}`, 'Provide an endpoint Part name');
+        if (!validId) issue(diagnostics, 'invalid_connection_id', `connection${side}`, 'Expected a nonnegative safe integer index');
+        // Resolve only after the endpoint prerequisites pass; still inspect the other side.
+        if (!validName || !Array.isArray(parts)) continue;
         const matches = parts.filter(part => part?.name === name);
         if (matches.length !== 1) issue(diagnostics, 'unknown_or_ambiguous_part', `part${side}`, 'Endpoint must identify exactly one base Part');
-        else if (!Array.isArray(matches[0].connections) || !matches[0].connections.some(c => c?.id === id)) {
+        else if (validId && (!Array.isArray(matches[0].connections) || !matches[0].connections.some(c => c?.id === id))) {
             issue(diagnostics, 'unknown_connection', `connection${side}`, 'Connection ID does not exist on the base Part');
         }
     }

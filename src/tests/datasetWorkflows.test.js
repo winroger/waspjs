@@ -26,6 +26,14 @@ function advanced() {
 }
 
 describe('runtime dataset producer preflight', () => {
+    it('collects invalid Parts and malformed Rule endpoints without dereferencing failed prerequisites', () => {
+        const parts = [null], rule = new Rule(undefined, 0, 'A', 0);
+        const before = { ...rule };
+        const result = preflightDataset({ parts, rules: [rule] });
+        expect(result.value).toBeNull();
+        expect(errors(result).map(d => d.path)).toEqual(['parts[0]', 'rules[0].partA', 'rules[0].partB']);
+        expect(parts).toEqual([null]); expect({ ...rule }).toEqual(before);
+    });
     it('returns only independent counts, without constructing/copying or changing owners', () => {
         const parts = bases(), ruleList = rules();
         const before = parts.map(p => p.toData());

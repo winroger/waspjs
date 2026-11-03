@@ -50,11 +50,14 @@ preflight composes those checks. Validators and diagnostic utilities remain
 internal rather than creating another package-root API. Applications own UI/session
 controls, files and domain-specific product policy.
 
-The creation pilot returns `{ value, diagnostics }`, with severity/code/path/message
-issues, no partial result on error, and optional warnings on success. It validates
-before construction and copies caller-owned connections/geometry before core can
+Checked Operations return `{ value, diagnostics }`, with severity/code/path/message
+issues, no partial result on error, and optional warnings on success. Creation checks
+run before construction and copy caller-owned connections/geometry before core can
 assign owners. Construction failures or invalid computed results return no model.
 Existing core/Operation return conventions remain unchanged.
+Check prerequisite shape before dependent reference access; collect unrelated
+issues without hiding programming errors behind a blanket catch. Checked imports
+inspect complete numeric reference tokens before legacy reader conversion.
 
 Review pre-existing helpers as well as new code. Audit actual library/consumer uses
 before retaining a GH-derived interface. A GH deconstruction reader or a setter
@@ -63,8 +66,7 @@ for symmetry. Remove unused redundant interfaces within an explicit scope, updat
 callers/types/tests, and put migration guidance in RELEASE_NOTES. Runtime inspection,
 JSON serialization, input normalization and validation are different responsibilities.
 
-Review pre-existing helpers as well as new code. Distinguish transport conversion
-from validation: ID coercion belongs with serialization utilities and may be called
+Distinguish transport conversion from validation: ID coercion belongs with serialization utilities and may be called
 by fromData, while authoring checks belong in the explicit validation layer. Domain
 algorithms and necessary unsupported-feature/runtime guards need separate decisions.
 
@@ -104,7 +106,7 @@ Before publication:
    on npm. Complete review, tests and release notes.
 2. Integrate the reviewed release-preparation branch into main.
 3. When publication is explicitly authorized, create and push the matching stable
-   tag, such as `v0.3.10`, after the source commit is on the remote.
+   tag, such as `v0.3.11`, after the source commit is on the remote.
 4. Confirm the release workflow and npm package artifact complete successfully.
 
 The [release workflow](.github/workflows/release.yml) checks that the pushed tag

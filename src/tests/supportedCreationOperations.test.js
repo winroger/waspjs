@@ -43,6 +43,25 @@ describe('checked Collider creation', () => {
 });
 
 describe('checked Rule creation and parsing', () => {
+    it.each([undefined, null, [], [null], [undefined], new Array(1), [{}], [{ name: 'A', connections: null }]])(
+        'reports malformed endpoint prerequisites with definitions %j', parts => {
+            const result = createRule({ parts, partA: undefined, connectionA: -1, partB: 'A', connectionB: 0 });
+            expect(result.value).toBeNull();
+            expect(errorPaths(result)).toContain('partA');
+            expect(errorPaths(result)).toContain('connectionA');
+            expect(errorPaths(result).some(path => ['parts', 'partB', 'connectionB'].includes(path))).toBe(true);
+        },
+    );
+    it('keeps independent endpoint diagnostics without changing malformed source data', () => {
+        const parts = [null, { name: 'A', connections: null }];
+        const before = globalThis.structuredClone(parts);
+        const result = createRule({ parts, partA: undefined, connectionA: 0, partB: 'A', connectionB: 0 });
+        expect(result.value).toBeNull();
+        expect(errorPaths(result)).toEqual(['partA', 'connectionB']);
+        expect(parts).toEqual(before);
+        const invalidId = createRule({ parts, partA: 'missing', connectionA: -1, partB: 'A', connectionB: NaN });
+        expect(errorPaths(invalidId)).toEqual(['connectionA', 'partA', 'connectionB']);
+    });
     it('validates references, preserves active metadata and places/export/reloads actual Parts', () => {
         const parts = [base('A'), base('B')];
         const structured = createRule({ parts, partA: 'A', connectionA: 0, partB: 'B', connectionB: 1, active: false });

@@ -148,7 +148,10 @@ const serialized = JSON.stringify(fullData, null, 2);
 Your application chooses how to download or persist `serialized`. Full includes
 placed geometry; Light reconstructs it from the embedded base definitions and
 placement transforms when reloaded. Both preserve supported assembly state.
-Loading does not restore an RNG cursor. [Transport and ownership details](REFERENCE.md#reading-and-exporting-data).
+Reloading restarts random draws from the seed and does not retain the active-type
+filter or removed-ID history. Treat this as persistence of supported assembly data;
+keep the live model when exact runtime continuation matters.
+[Persistence and runtime-state details](REFERENCE.md#persistence-and-runtime-state).
 
 ## Importing compact Save/Load data
 
@@ -172,7 +175,7 @@ contracts. [Compact requirements](REFERENCE.md#explicit-serialized-import).
 Applications that also author reusable definitions can use the shared creation
 Operations and `preflightDataset` before export. These apply authoring policies
 separately from legacy imports. Core constructors accept prepared inputs.
-See [creation workflows](REFERENCE.md#shared-creation-workflows-unreleased-source)
+See [creation workflows](REFERENCE.md#shared-creation-workflows)
 and [producer preflight](REFERENCE.md#producer-preflight).
 
 Named metadata/Part queries and scalar Field workflows are available when needed;
