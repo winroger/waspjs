@@ -21,7 +21,10 @@ TypeScript declaration files and a runtime JSON-schema validator are not include
 | `Attribute`, `SmartAttribute`, `getValidSmartAttributes` | Typed attributes and validity queries |
 | `PartCatalog`, `createPartCatalog` | Inventory counts or selection weights |
 | `generateRules` | Directed connection-rule generation |
-| `createPart`, `createConnectionsFromPlanes` | Unreleased checked authoring workflows with diagnostics |
+| `createPart`, `createConnectionsFromPlanes` | Unreleased checked basic Part/connection authoring |
+| `createCollider`, `createAdvancedPart` | Unreleased checked collision geometry / supported AdvancedPart authoring |
+| `createRule`, `parseRule` | Unreleased directed rule authoring with base-reference validation |
+| `createAttribute`, `createSmartAttribute` | Unreleased checked typed/static attribute authoring |
 | `loadAggregation` | Compact reconstruction with external base Parts and rules |
 | `meshToData`, `meshFromData`, `transformToData`, `transformFromData`, `PlaneToPlane`, `checkMeshesIntersection` | Geometry and transport utilities |
 | `Visualizer` | Browser-only Z-up viewer |
@@ -104,6 +107,45 @@ were, and this feature does not standardize every model or Operation.
 Dataset-wide unique names/rule references, format dispatch, application metadata,
 files, UI and undo are outside these two workflows. Host code owns presentation
 and persistence; model methods still own runtime editing and queries.
+
+### Additional checked creation workflows (unreleased source)
+
+These use the same `{ value, diagnostics }` convention and validate before preparing
+independent inputs. Validators remain internal. Existing core/transport behavior is
+not replaced by these authoring policies. Actual runtime instances use the same
+compatible Three.js/package installation; no application mode is enabled implicitly.
+
+| Operation | Options and defaults | Contract |
+| --- | --- | --- |
+| `createCollider` | `{ geometry, multiple=false, checkAll=false, connections=[] }`; null flags use defaults | Nonempty triangle meshes; nonempty associated connections match mesh count. Copies buffers/frames; triangle count above 1000 warns. |
+| `createRule` | `{ partA, connectionA, partB, connectionB, parts, active=true }` | Required base definitions resolve each name exactly once and each nonnegative safe integer connection ID. Existing legacy names can be referenced. Active is stored metadata. |
+| `parseRule` | `{ text, parts, active=true }` | Complete `A|0_B|1` syntax; validates through createRule. Rejects graph sequences, trailing text/newlines and delimiter-containing names. Derived endpoint diagnostics use `text.partA` etc. |
+| `createAttribute` | `{ name, values, transformable=false }`; null flag defaults false | Nonempty name/values, supported typed geometry when transformable, finite JSON when static. Attribute names can contain underscores/dots. Raw native values are rejected. |
+| `createSmartAttribute` | Attribute options plus `{ connections=[], connMask=[] }` | Assigned nonnegative runtime Part Connection IDs and exactly one -1/0/1 mask per connection. Empty conditions warn but produce a value; unassigned ID -1 is rejected. Values and stored frames are independent. |
+| `createAdvancedPart` | Basic Part options plus `{ additionalCollider=null, field=null, supports=[], subParts=[], adjacencyConstraints=[], orientationConstraints=[] }` | Primary collider required; optional additional Collider/mesh is copied. Collections must be empty. Field is null/nonempty channel-name metadata. No constraint/hierarchy implementation or automatic collider generation. |
+
+Declared typed values follow existing transform rules; static opaque finite JSON is
+preserved. Inputs are not repaired, downgraded or modified on failed creation.
+Collider copies preserve material sharing and model-local pose; no solid-volume or
+new reflection/offset parity is claimed. AdvancedPart delegates base preparation to
+the checked Part workflow, then constructs the supported subclass using independent
+inputs. Independent warnings/errors remain visible in the result.
+
+`generateRules` and positional `createPartCatalog` retain their existing return
+shapes (Rule array / PartCatalog) and throwing behavior. Their input validation is
+now explicit: errors carry `code`, `path` and `diagnostics` without requiring a new
+result wrapper. Generator flags are boolean or null/default; directed type grammar
+contains exactly one `>` (empty type names are allowed). Catalog amount broadcasting
+and null defaults remain unchanged. Malformed generator lists/grammar are rejected
+explicitly rather than producing incidental failures or truncated interpretations.
+
+PartCatalog constructor uses prepared list inputs. Creation list/count checks live
+in its Operation validators; serialized list/name/flag checks are a separate internal
+transport utility called by fromData. Existing runtime stock, update-atomicity and
+RNG checks remain core behavior because public state and draws can change after
+creation. Attribute transport/mask guards and AdvancedPart unsupported-feature gates
+are retained to avoid unsupported import or mutated runtime semantics. This is a
+reviewed boundary, not a blanket removal of every core guard.
 
 ## Aggregation interface
 

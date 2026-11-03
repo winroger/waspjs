@@ -4,6 +4,8 @@
  * Broadcast a single amount and apply component defaults without Grasshopper UI.
  */
 import { PartCatalog } from '../core/part.js';
+import { validateCatalogCreation } from '../validation/catalogs.js';
+import { throwInputErrors } from '../validation/common.js';
 
 /**
  * Create a PartCatalog using GH component defaults and single-amount broadcast.
@@ -15,9 +17,9 @@ import { PartCatalog } from '../core/part.js';
  * @throws {Error} Inputs or catalog counts/weights are invalid
  */
 export function createPartCatalog(parts, amounts, limited = false, adaptive = false) {
-    if (!Array.isArray(parts) || parts.length === 0 || !Array.isArray(amounts) || amounts.length === 0) {
-        throw new Error('Provide Parts and amounts for the catalog');
-    }
+    limited ??= false;
+    adaptive ??= false;
+    throwInputErrors(validateCatalogCreation(parts, amounts, limited, adaptive));
     const counts = amounts.length === 1 ? parts.map(() => amounts[0]) : amounts;
     return new PartCatalog(parts.map(part => part.name), counts, limited ?? false, adaptive ?? false);
 }

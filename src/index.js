@@ -27,3 +27,10 @@ export { getValidSmartAttributes } from './operations/getValidSmartAttributes.js
 export { createPartCatalog } from './operations/createPartCatalog.js';
 export { createPart } from './operations/createPart.js';
 export { createConnectionsFromPlanes } from './operations/createConnectionsFromPlanes.js';
+
+export { createCollider } from './operations/createCollider.js';
+export { createRule } from './operations/createRule.js';
+export { parseRule } from './operations/parseRule.js';
+export { createAttribute } from './operations/createAttribute.js';
+export { createSmartAttribute } from './operations/createSmartAttribute.js';
+export { createAdvancedPart } from './operations/createAdvancedPart.js';

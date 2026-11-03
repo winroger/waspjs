@@ -136,7 +136,9 @@ scripts. Part creation requires an explicit collider and copies geometry and
 connections before invoking core. Direct core constructors accept prepared inputs;
 they do not promise the same authoring checks or failure atomicity. See the
 [creation workflow contracts](REFERENCE.md#shared-creation-workflows-unreleased-source).
-These additions are not included in published 0.3.10.
+Additional checked source APIs create Colliders, Rules (including text), Attributes,
+SmartAttributes and the supported AdvancedPart subset. These additions are not
+included in published 0.3.10.
 
 ## Supported scope and compatibility
 

@@ -52,3 +52,15 @@ export function validateOptions(options, allowed, diagnostics) {
     }
     return true;
 }
+
+/** @internal Adapt explicit diagnostics to legacy throwing Operations without changing return shape. */
+export function throwInputErrors(diagnostics) {
+    const first = diagnostics.find(d => d.severity === 'error');
+    if (first) {
+        const error = new Error(first.message);
+        error.code = first.code;
+        error.path = first.path;
+        error.diagnostics = diagnostics;
+        throw error;
+    }
+}

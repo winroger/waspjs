@@ -4,6 +4,12 @@
 
 ### New features
 
+- Add checked `createCollider`, `createRule`, `parseRule`, `createAttribute`,
+  `createSmartAttribute` and bounded `createAdvancedPart` authoring. Explicit
+  validators check geometry, endpoint references, typed values, masks and unsupported
+  collections before construction. Results use `{ value, diagnostics }`; existing
+  model ownership/capability boundaries remain documented in REFERENCE.
+
 - Add `createPart(options)` and `createConnectionsFromPlanes(options)` as checked
   authoring Operations returning `{ value, diagnostics }`. Reusable checks are
   collected in an internal `src/validation/` layer. Workflows validate inputs, apply
@@ -18,6 +24,17 @@
   Catalog combinations, boundary remasking and other Field modes remain rejected.
 
 ### Behavior changes
+
+- Move standard catalog creation checks to explicit workflow validation and serialized
+  list/name/flag checks to transport utilities. Direct catalog constructors assume
+  prepared lists; use createPartCatalog for checked authoring or fromData for records.
+  Runtime stock/update/RNG safeguards remain. Existing createPartCatalog/generateRules
+  return types stay unchanged; input errors now include contextual diagnostic fields.
+- Malformed rule-generator lists, non-boolean flags and multi-arrow type grammar
+  now fail explicitly. Valid defaults, null flags, directed order, duplicate grammar
+  entries and empty connection-type names retain their semantics. No migration is
+  needed for supported valid inputs; correct malformed input rather than relying
+  on incidental coercion/truncation.
 
 - Remove Part/AdvancedPart `returnPartData()` and inherited `assignId()` helpers.
   Read runtime properties directly (`part.geo`, `part.connections`,

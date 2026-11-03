@@ -118,8 +118,8 @@ describe('native PartCatalog model', () => {
         expect(c.toData().parts).toEqual(['10', '2', '__proto__', 'constructor']);
     });
     for (const invalid of [[], ['A', 'A'], [''], [null]]) {
-        it(`rejects malformed names/amounts ${JSON.stringify(invalid)}`, () => {
-            expect(() => new PartCatalog(invalid, [1])).toThrow();
+        it(`rejects malformed serialized names/amounts ${JSON.stringify(invalid)}`, () => {
+            expect(() => PartCatalog.fromData({ parts: invalid, amounts: [1], is_limited: true, is_adaptive: false })).toThrow();
         });
     }
     for (const amount of [-1, NaN, Infinity, '1', 0.5, Number.MAX_SAFE_INTEGER + 1]) {

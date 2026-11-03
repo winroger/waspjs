@@ -3,42 +3,13 @@
  * GH-Wasp component reference: Wasp_Basic Part.py. Core accepts prepared inputs.
  */
 import * as THREE from 'three';
+import { prepareAttributeRecords } from './attributes.js';
 import { Collider } from '../core/collider.js';
 import { Connection } from '../core/connection.js';
-import { Attribute } from '../core/attributes.js';
 import { assertTriangleMesh } from './geometry.js';
 import { assertConnectionPlane } from './connections.js';
-import { issue, validateName, validateJson, inputDiagnostic } from './common.js';
+import { issue, validateName, inputDiagnostic } from './common.js';
 
-function prepareAttributes(attributes, diagnostics) {
-    if (!Array.isArray(attributes)) {
-        issue(diagnostics, 'invalid_attributes', 'attributes', 'Expected an attribute array');
-        return [];
-    }
-    return Array.from(attributes).map((attribute, i) => {
-        const path = `attributes[${i}]`;
-        // Detect raw native values before core conversion could omit them.
-        if (['Attribute', 'SmartAttribute'].includes(attribute?.class_type) || attribute instanceof Attribute) {
-            if (Array.isArray(attribute.values)) attribute.values.forEach((value, j) => {
-                if (value?.type === 'RhinoCommonObject') issue(diagnostics, 'unsupported_attribute', `${path}.values[${j}]`, 'Native RhinoCommonObject authoring is unsupported');
-            });
-        }
-        try {
-            const data = attribute instanceof Attribute ? attribute.toData() : attribute;
-            const before = diagnostics.length;
-            validateJson(data, path, diagnostics);
-            if (before !== diagnostics.length) return null;
-            if (data?.class_type) {
-                // Validate declared transformability now, on independent data, not on a later placement.
-                Attribute.fromData(data).transform(new THREE.Matrix4());
-            }
-            return data;
-        } catch (error) {
-            issue(diagnostics, 'invalid_attribute', path, error.message);
-            return null;
-        }
-    });
-}
 
 /**
  * Validate authoring inputs and prepare attribute records without touching model state.
@@ -99,7 +70,7 @@ export function validatePartCreation({ name, geometry, connections, collider, at
     } else if (collider instanceof THREE.Mesh) checkMesh(collider, 'collider');
     else issue(diagnostics, 'invalid_collider', 'collider', 'Provide an explicit Collider or mesh');
     if (!Number.isFinite(tolerance) || tolerance <= 0) issue(diagnostics, 'invalid_tolerance', 'tolerance', 'Expected a positive finite model-unit tolerance');
-    const preparedAttributes = prepareAttributes(attributes, diagnostics);
+    const preparedAttributes = prepareAttributeRecords(attributes, diagnostics);
     return { diagnostics, attributes: preparedAttributes };
 }
 

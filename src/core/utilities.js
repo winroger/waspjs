@@ -295,6 +295,22 @@ export function meshFromData(data) {
 }
 
 /**
+ * JS-specific serialized PartCatalog shape check, called by its transport reader.
+ * Creation workflow validation lives separately; mutable-stock rules remain model behavior.
+ * @internal Not exported at the package root.
+ * @param {object} data Transport record
+ * @throws {Error} Serialized lists/names or flags are malformed
+ */
+export function assertPartCatalogData(data) {
+    if (!Array.isArray(data?.parts) || !Array.isArray(data.amounts) || data.parts.length !== data.amounts.length
+        || Array.from(data.parts).some(name => typeof name !== 'string' || !name.length)
+        || new Set(data.parts).size !== data.parts.length) throw new Error('Invalid PartCatalog names or amounts');
+    if (typeof data.is_limited !== 'boolean' || typeof data.is_adaptive !== 'boolean') {
+        throw new Error('PartCatalog requires boolean is_limited/is_adaptive flags');
+    }
+}
+
+/**
  * JS-specific ID transport conversion for Part.fromData's int-or-original convention.
  * Missing values become null; whole integer strings become numbers. Other inputs,
  * including names such as "42-beam", pass through. This does not validate IDs,

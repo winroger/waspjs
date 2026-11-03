@@ -4,6 +4,8 @@
  * Provides its domain logic without Grasshopper UI or component state.
  */
 import { Rule } from '../core/rule.js';
+import { validateRuleGenerator } from '../validation/rules.js';
+import { throwInputErrors } from '../validation/common.js';
 
 /**
  * Generate directed compatibility rules for the supplied base Parts.
@@ -22,6 +24,7 @@ export function generateRules(parts, selfPart = true, selfConnection = true, use
     selfPart ??= true;
     selfConnection ??= true;
     useTypes ??= false;
+    throwInputErrors(validateRuleGenerator(parts, selfPart, selfConnection, useTypes, grammar));
     const rules = [];
 
     if (grammar.length === 0) {

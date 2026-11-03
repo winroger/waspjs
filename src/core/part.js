@@ -2,7 +2,7 @@
  * WaspJS — Part, AdvancedPart and PartCatalog classes.
  * Upstream module: src/wasp/core/parts.py
  */
-import { copyMesh, meshAreaCentroid, meshFromData, meshToData, transformFromData, transformToData, idFromData } from "./utilities";
+import { copyMesh, meshAreaCentroid, meshFromData, meshToData, transformFromData, transformToData, idFromData, assertPartCatalogData } from "./utilities";
 import { Connection } from "./connection"; 
 import { Collider } from "./collider"; 
 import * as THREE from 'three';
@@ -471,9 +471,6 @@ export class PartCatalog {
      * @param {boolean} [isAdaptive=false] Used only when unlimited
      */
     constructor(parts, amounts, isLimited = true, isAdaptive = false) {
-        if (!Array.isArray(parts) || !Array.isArray(amounts) || parts.length !== amounts.length
-            || parts.some(name => typeof name !== 'string' || name.length === 0)
-            || new Set(parts).size !== parts.length) throw new Error('Invalid PartCatalog names or amounts');
         this.parts = [...parts];
         this.amounts = [...amounts];
         this.is_limited = isLimited;
@@ -489,9 +486,7 @@ export class PartCatalog {
      * @returns {PartCatalog}
      */
     static fromData(data) {
-        if (typeof data.is_limited !== 'boolean' || typeof data.is_adaptive !== 'boolean') {
-            throw new Error('PartCatalog requires boolean is_limited/is_adaptive flags');
-        }
+        assertPartCatalogData(data);
         const catalog = new PartCatalog(data.parts, data.amounts, data.is_limited, data.is_adaptive);
         catalog._extraData = globalThis.structuredClone(Object.fromEntries(Object.entries(data)
             .filter(([key]) => !['parts', 'amounts', 'is_limited', 'is_adaptive'].includes(key))));
