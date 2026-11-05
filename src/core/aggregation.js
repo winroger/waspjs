@@ -306,6 +306,8 @@ export class Aggregation {
     )
       throw new ModelError('Aggregation Field names must be unique nonempty strings');
     const owned = fields.map((field) => field.copy());
+    // Integer-like dictionary keys enumerate numerically; configuration order is semantic.
+    this._fieldNames = names;
     this.multipleFields = owned.length > 1;
     this.field = !owned.length
       ? null
@@ -322,7 +324,11 @@ export class Aggregation {
 
   /** @returns {Field[]} New array of live scalar Field models, in configuration order. */
   getFields() {
-    return this.field == null ? [] : this.multipleFields ? Object.values(this.field) : [this.field];
+    return this.field == null
+      ? []
+      : this.multipleFields
+        ? this._fieldNames.map((name) => this.field[name])
+        : [this.field];
   }
 
   /** Current first-pack boundary. Other modes remain protected even after loading. @internal */
@@ -337,8 +343,15 @@ export class Aggregation {
   _fieldForPart(partName) {
     const fields = this.getFields();
     if (!fields.length) throw new ModelError('Aggregation has no scalar Field');
-    const name = this.parts[partName]?.field;
-    const field = !this.multipleFields || name == null ? fields[0] : this.field[name];
+    if (!Object.hasOwn(this.parts, partName))
+      throw new ModelError(`Unknown Part ${partName}`, 'unknown_part');
+    const name = this.parts[partName].field;
+    const field =
+      !this.multipleFields || name == null
+        ? fields[0]
+        : Object.hasOwn(this.field, name)
+          ? this.field[name]
+          : null;
     if (!(field instanceof Field)) throw new ModelError(`Unknown Field channel for ${partName}`);
     return field;
   }
@@ -376,7 +389,7 @@ export class Aggregation {
       const connection = part.connections[connectionId];
       for (const ruleIndex of [...connection.activeRules].reverse()) {
         const rule = connection.rulesTable[ruleIndex];
-        const base = this.parts[rule?.partB];
+        const base = Object.hasOwn(this.parts, rule?.partB) ? this.parts[rule.partB] : null;
         if (!base || (this.activePartTypes && !this.activePartTypes.has(base.name))) continue;
         const source = base.connections[rule.connectionB]?.flipPlane;
         if (!source) continue;
@@ -706,10 +719,10 @@ export class Aggregation {
       if (this.aggregatedParts.length > 0) {
         return failure('not_empty', 'Aggregation is not empty');
       }
-      const catalogPart = this.parts[partName];
-      if (!catalogPart) {
+      if (!Object.hasOwn(this.parts, partName)) {
         return failure('unknown_part', `Part "${partName}" not found in catalog`);
       }
+      const catalogPart = this.parts[partName];
       if (!this._canAllocateId()) return failure('id_exhausted', 'Part ID range exhausted');
       if (!this._catalogAllows(partName))
         return failure('unavailable_part', 'Part unavailable in inventory catalog');
@@ -739,8 +752,9 @@ export class Aggregation {
       }
 
       const conn = parentPart.connections[connectionId];
+      if (!Object.hasOwn(this.parts, partName))
+        return failure('unknown_part', `Part "${partName}" not found in catalog`);
       const catalogPart = this.parts[partName];
-      if (!catalogPart) return failure('unknown_part', `Part "${partName}" not found in catalog`);
       if (!this._catalogAllows(partName))
         return failure('unavailable_part', 'Part unavailable in inventory catalog');
 

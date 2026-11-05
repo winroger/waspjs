@@ -25,9 +25,18 @@ export function transformAttributeValue(record, transform) {
     );
   }
   assertPositiveRigidTransform(transform, 'Attribute geometry');
+  if (
+    record.type !== 'Point' &&
+    (!record.value || typeof record.value !== 'object' || Array.isArray(record.value))
+  )
+    throw new ModelError(`Invalid attribute ${record.type} payload`, 'invalid_attribute_value');
   const result = globalThis.structuredClone(record);
   const point = (values) => {
-    if (!Array.isArray(values) || values.length !== 3 || !values.every(Number.isFinite)) {
+    if (
+      !Array.isArray(values) ||
+      values.length !== 3 ||
+      ![0, 1, 2].every((i) => Number.isFinite(values[i]))
+    ) {
       throw new ModelError('Invalid attribute point coordinates');
     }
     return new THREE.Vector3(...values).applyMatrix4(transform).toArray();

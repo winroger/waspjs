@@ -8,7 +8,7 @@ import { ModelError } from '../contracts/results.js';
 import { Aggregation } from '../core/aggregation.js';
 import { AdvancedPart } from '../core/part.js';
 import { transformFromData } from '../core/transport/matrixData.js';
-import { assertPositiveRigidTransform } from '../core/geometry/transforms.js';
+import { assertPositiveRigidTransform, relativeTransform } from '../core/geometry/transforms.js';
 import { validateAggregationImport } from '../validation/imports.js';
 import { hasErrors, inputDiagnostic } from '../validation/common.js';
 
@@ -60,7 +60,9 @@ export function loadAggregation(data, baseParts, rules, seed = null, tolerance =
       // Compatibility limitation: reflected/scaled compact reconstruction is
       // outside the measured rigid-frame contract; do not guess its normals.
       assertPositiveRigidTransform(transform, 'Compact load');
-      const part = base.transform(transform);
+      const part = base.transform(relativeTransform(transform, base.transformation));
+      // Keep the saved cumulative matrix, not an extra multiplication/roundoff cycle.
+      part.transformation.copy(transform);
       part.id = idOf(id);
       part.parent = idOf(raw.parent ?? null);
       part.children = (raw.children ?? []).map(idOf);

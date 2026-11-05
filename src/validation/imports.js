@@ -480,6 +480,28 @@ export function validateAggregationImport(options) {
           'Constrained compact parts are not implemented'
         );
       activeConnections(raw.active_connections, `${path}.active_connections`, diagnostics, false);
+      if (raw.children != null) {
+        if (!Array.isArray(raw.children))
+          issue(diagnostics, 'invalid_collection', `${path}.children`, 'Expected child Part IDs');
+        else
+          raw.children.forEach((child, i) => {
+            // Part references allow textual IDs and signed integer tokens, not Connection indices.
+            const id =
+              typeof child === 'string' && /^[+-]?\d+$/.test(child) ? Number(child) : child;
+            if (
+              !(
+                (typeof id === 'number' && Number.isSafeInteger(id)) ||
+                (typeof id === 'string' && id.length > 0)
+              )
+            )
+              issue(
+                diagnostics,
+                'invalid_part_id',
+                `${path}.children[${i}]`,
+                'Expected a safe integer or nonempty textual Part ID'
+              );
+          });
+      }
       try {
         if (!object(raw.transform)) throw new ModelError('Expected a transform record');
         assertPositiveRigidTransform(transformFromData(raw.transform), 'Compact load');

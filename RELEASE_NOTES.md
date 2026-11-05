@@ -104,6 +104,20 @@ No permanent forwarding Utilities module, command facade or legacy result adapte
 
 ### Bug fixes
 
+- Recover Light geometry and compact Parts relative to their reusable base's
+  existing pose, avoiding doubled placement for transformed definitions. Omitted
+  inherited attributes/additional colliders use the same rule; inline placed data
+  stays unchanged. Saved cumulative matrices and wire fields are retained.
+- Preserve configured scalar Field order for numeric-looking channel names, so
+  unassigned Parts use the intended first channel across serialization/reload.
+- Diagnose malformed compact child lists/references before reconstruction while
+  retaining null/omitted empty-list defaults and textual Part IDs.
+- Treat absent inherited object-property names as unknown Part definitions in
+  placement/previews while retaining actual Parts with those names.
+- Guard null/missing typed geometry payloads before conversion. Checked authoring
+  returns diagnostics; technical transforms retain known model errors and preserve
+  propagation of unexpected programming failures. Static/opaque metadata is unchanged.
+
 - Stop numeric Part ID allocation after the last safe JavaScript integer instead
   of creating duplicate IDs and overwriting placed records on export. Placement and growth leave the rejected attempt's assembly state, stock and
   Field queues unchanged. A batch

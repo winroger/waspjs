@@ -440,6 +440,15 @@ display geometry and primary colliders; import reconstructs them from the base
 Part and placement transform. Additional colliders and instance attributes are
 included in their placed coordinates in both variants.
 
+Reusable definitions may already have positive-rigid transform history. Their
+geometry is in the base's current pose, while instance `transform` records remain
+cumulative. Recovery applies `instanceTransform × inverse(baseTransform)` to the
+base geometry, primary collider and any omitted inherited attributes/additional
+collider. Inline placed values are used directly. The base reference transform
+must have a finite inverse when recovery needs it; invalid references fail rather
+than silently producing zero or nonfinite geometry. This does not extend affine,
+reflection or shear compatibility.
+
 The compact format is distinct. `loadAggregation(compactData, baseParts, rules,
 seed = null, tolerance = 0.002)` reconstructs it using external bases/rules.
 It supports unconstrained Parts with positive rigid transforms and unique matching
@@ -447,6 +456,11 @@ connection frames. Missing or ambiguous connections give null with diagnostics i
 string IDs sort afterwards. It reconstructs the sequence graph but does not carry
 instance attributes, inventory or a random cursor. Compact AdvancedPart loading
 and exporting compact state with inventory are rejected.
+The same relative-base recovery rule applies to compact reconstruction, retaining
+the saved cumulative instance transform. Optional null/omitted `children` means
+an empty list; a supplied list must contain safe integer or nonempty textual Part
+IDs. Malformed collections/references return contextual input diagnostics before
+construction; relationship consistency remains a reconstruction check.
 
 Full/Light loading validates supported structure, graph and parenting references,
 IDs, sequence and occupied slots. A missing or empty graph is reconstructed from
@@ -583,6 +597,12 @@ are already placed; import does not transform them twice. An omitted instance
 attribute field inherits transformed base values; an explicit empty array stays empty.
 InternalTransform and general RhinoCommon runtime objects are unsupported.
 
+Null/missing or malformed typed payloads fail with known model guards during
+technical transformation and diagnostics during checked authoring. Core import
+retains its existing structural/metadata policy; it does not eagerly validate every
+declared Attribute's transformability. Static/opaque payloads are not inferred or
+rejected merely for resembling geometry.
+
 **Temporary native-object policy:** values explicitly typed
 `RhinoCommonObject` are omitted on Attribute/SmartAttribute construction/import,
 Part copying and runtime export, even when static. Other values in a mixed list,
@@ -710,6 +730,8 @@ no constraints are applied by this first-pack maximum query.
 An Aggregation owns copies of the supplied Fields. Names must be unique nonempty
 strings. With multiple Fields, each Part's `field` selects a channel; null selects
 the first Field as in the GH component, without mutating the base metadata.
+Configuration order is preserved even for numeric-looking names such as `'10'`
+and `'2'`; it determines the default channel and serialized Field array order.
 Missing named channels throw. `getFields()` returns live models inside a new array.
 Use `setValues` for sample edits and explicitly rebuild after direct rules/Part
 edits; direct mutation of sample arrays/frame is outside the tracked-edit contract.

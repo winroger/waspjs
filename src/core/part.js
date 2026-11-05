@@ -8,6 +8,7 @@ import { copyMesh, meshAreaCentroid } from './geometry/meshes.js';
 import { meshFromData, meshToData } from './transport/meshData.js';
 import { transformFromData, transformToData } from './transport/matrixData.js';
 import { idFromData } from './transport/aggregationData.js';
+import { relativeTransform } from './geometry/transforms.js';
 import { Connection } from './connection.js';
 import { Collider } from './collider.js';
 import * as THREE from 'three';
@@ -28,7 +29,7 @@ export class Part {
    * @param {Array<unknown>} [attributes] JSON values associated with the part
    * @param {number|null} [dim=null] Explicit size or automatic primary-collider radius
    * @param {number|string|null} [id=null]
-   * @param {unknown} [field=null] Opaque Part metadata; not field-driven growth
+   * @param {unknown} [field=null] Field-channel metadata, interpreted by Aggregation
    */
   constructor(
     name,
@@ -88,12 +89,15 @@ export class Part {
     let pTransform = data['transform']
       ? transformFromData(data['transform'])
       : new THREE.Matrix4().identity();
+    // Only omitted data needs the base inverse; inline data is already placed.
+    let baseToPart = null;
+    const fromBase = () => (baseToPart ??= relativeTransform(pTransform, basePart.transformation));
     let pGeometry = null;
     if (Object.prototype.hasOwnProperty.call(data, 'geometry')) {
       pGeometry = meshFromData(data['geometry']);
     } else if (basePart !== null) {
       pGeometry = copyMesh(basePart.geo);
-      pGeometry.applyMatrix4(pTransform);
+      pGeometry.applyMatrix4(fromBase());
     } else {
       return null;
     }
@@ -102,14 +106,14 @@ export class Part {
     if (Object.prototype.hasOwnProperty.call(data, 'collider') && data['collider']) {
       pCollider = Collider.fromData(data['collider']);
     } else if (basePart !== null && basePart.collider !== null) {
-      pCollider = basePart.collider.transform(pTransform);
+      pCollider = basePart.collider.transform(fromBase());
     } else {
       pCollider = new Collider([], false, false, [], []);
     }
     // Inline instance attributes already contain placement, including Light.
     // GH-Wasp difference: recover missing legacy attributes from the base.
     let pAttributes =
-      data['attributes'] ?? (basePart ? transformAttributes(basePart.attributes, pTransform) : []);
+      data['attributes'] ?? (basePart ? transformAttributes(basePart.attributes, fromBase()) : []);
     let pDim = parseFloat(data['dim']);
 
     let pId = idFromData(data['id']);
@@ -378,7 +382,13 @@ export class AdvancedPart extends Part {
       ? data.add_collider === null
         ? null
         : Collider.fromData(data.add_collider)
-      : (basePart?.additionalCollider?.transform(part.transformation, true, true) ?? null);
+      : basePart?.additionalCollider
+        ? basePart.additionalCollider.transform(
+            relativeTransform(part.transformation, basePart.transformation),
+            true,
+            true
+          )
+        : null;
     const result = advancedFromPart(part, additional);
     const known = new Set([
       'class_type',

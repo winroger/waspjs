@@ -56,6 +56,10 @@ rollback or an application undo stack.
 Transport restores saved assembly state and validates its relationships separately
 from authoring policy. Persistence retains the documented subset; it is not an
 exact RNG/filter/history checkpoint. See [REFERENCE](REFERENCE.md).
+Reusable geometry already contains its base pose. Omitted-geometry and compact
+reconstruction use the saved instance transform relative to that base transform;
+the shared internal geometry helper guards inversion without becoming an authoring
+validator. Inline placed geometry/attributes remain authoritative.
 
 ## Names, data and results
 

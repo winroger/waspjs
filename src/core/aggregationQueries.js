@@ -39,8 +39,9 @@ export function collectOpenConnections(parts) {
  * @returns {Array<{parentPartId: number|string, connectionId: number, partName: string, connectionBId: number, ruleIndex: number, transform: import('three').Matrix4, transformedPart: Part}>}
  */
 export function collectValidPlacements(aggregation, partName, parents, connectionIds) {
+  if (!Object.hasOwn(aggregation.parts, partName) || !aggregation._catalogAllows(partName))
+    return [];
   const basePart = aggregation.parts[partName];
-  if (!basePart || !aggregation._catalogAllows(partName)) return [];
   const placements = [];
   for (const parent of parents) {
     for (const connectionId of connectionIds ?? parent.activeConnections) {
