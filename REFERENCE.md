@@ -933,6 +933,137 @@ Importing WaspJS installs `three-mesh-bvh`'s raycast adapter on
 for that shared Three.js prototype. Collision acceleration uses separate private
 geometry caches.
 
+## Assembly editing without transport extensions
+
+These JS-specific methods edit the existing Part/Connection/sequence-forest model.
+Existing constructors and Full/Light/compact readers/writers are unchanged. Edits
+change ordinary values such as transforms, parents, indices and slots; they add no
+group, anchor, fragment or transaction fields.
+
+Mutations, fragment extraction and replacement preparation return `{value,
+diagnostics}`. Expected input/domain failures return null with diagnostics;
+unexpected implementation/host exceptions propagate. Component, attachment,
+orientation and collision getters return direct values for prepared models and can
+throw model guards for invalid state.
+
+| Method                                                                        | Value / behavior                                                                                                                                                |
+| ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `getComponentIds(id)`                                                         | Whole-component IDs in sequence order; unknown ID gives `[]`                                                                                                    |
+| `getBranchIds(id)`                                                            | Descendant IDs including the root; unknown ID gives `[]`                                                                                                        |
+| `placeDetachedPart(name, transform = null)`                                   | Registered independent root. Matrix4 is its cumulative positive-rigid pose; null retains the authored base pose. Works in a nonempty assembly                   |
+| `disconnectPart(id)`                                                          | Detached child root; retains both resulting components at their world poses                                                                                     |
+| `removePartOnly(id)`                                                          | Removed Part; children remain as roots. Existing `removePartFromAggregation` still removes a subtree                                                            |
+| `transformComponents(ids, delta)`                                             | Moved Parts in the union of selected whole components, transformed once by `delta × previous`                                                                   |
+| `getComponentAttachments(id)`                                                 | Frame/rule-only `{sourcePartId, sourceConnectionId, parentPartId, parentConnectionId, transform}` choices; transform is a world delta and geometry is unchecked |
+| `attachComponent(sourceId, sourceConnectionId, parentId, parentConnectionId)` | Moved Parts; reroots if necessary, validates reversed directed rules, joins different components and checks geometry                                            |
+| `extractFragment(ids)`                                                        | Owned runtime `{parts}` containing exactly the selection, with boundary joints released                                                                         |
+| `insertFragment(fragment, delta = identity)`                                  | `{parts, idMap}` with fresh IDs; requires a fragment from this installation and matching existing definitions                                                   |
+| `getJointOrientations(id, options = {})`                                      | Frame/rule-only `{partId, parentPartId, parentConnectionId, childConnectionId, current, transform}` choices, with world-delta transforms                        |
+| `orientJoint(id, parentConnectionId, childConnectionId)`                      | Reoriented branch root; changes the authored frame pair and moves descendants rigidly                                                                           |
+| `getReplacementPlan(replacements, options = {})`                              | Independent poses/frames with `geometryChecked:false`; no meshes are copied and collisions are unchecked                                                        |
+| `replaceParts(replacements, options = {})`                                    | `{parts, replacedIds, movedIds}` after atomic simultaneous replacement/reflow and geometry checks                                                               |
+| `getCollisionReport()`                                                        | Read-only pairwise `{firstId, secondId, firstBlocked, secondBlocked}` blockage reports                                                                          |
+
+Successful edits replace affected Part instances and the sequence Graph: reacquire
+them by stable ID. Unrelated Parts retain identity; the placed array remains live.
+Edits stage stock, IDs, geometry and topology before commit, then invalidate the
+Field queue. Failures never debit stock, allocate IDs, advance random draws or
+change queues. Movement/reorientation/attachment allocate no IDs or stock. Existing
+mode, inventory, Field and AdvancedPart limits remain. Extra contact edges and
+cycles are rejected rather than silently discarded.
+
+Rigid edits retain instance slots and selected rule indices. Detached placement
+and fragment insertion derive tables from current rules. Fragments are owned
+runtime editing values, not JSON/checkpoint formats. Capturing two Parts copies
+two; moving those same IDs moves the whole component. Captures remain independent
+of later source changes and repeated inserts. No definition merge or catalog swap
+is performed.
+
+Orientation considers only `options.parentConnectionIds` and
+`options.childConnectionIds`, defaulting to the existing joint's single ID. Supply
+explicit authored alternatives to offer other choices. A chosen endpoint must be
+free or belong to the current joint. Rules, slots and geometry are rechecked at
+commit. No continuous rotation, exclusive opening-group model, same-component
+cycle closure or multiple joints per Part pair is introduced.
+
+### Simultaneous replacement
+
+`replacements` is a nonempty `Map<placedId, existingDefinitionName>`. Preview and
+commit share one authoritative frame evaluator. The final set is checked together:
+an A/A → B/B transition can succeed when either A/B intermediate is invalid.
+Definitions/rules are not exchanged. Part/AdvancedPart class changes are rejected;
+unchanged neighbors can move as their component reflows.
+
+- `connectionMappings`: Map from changed placed ID to a complete injective Map of
+  old to new connection IDs. Otherwise authored axes/types must give a unique
+  correspondence; repeated/symmetric frames require explicit intent.
+- `rootAnchors`: Map from changed root ID to an old connection ID whose world frame
+  must remain fixed. Changed roots require an anchor; there is no implicit first
+  connection choice. Unchanged roots keep their poses.
+- `allowTypeChange = false`: allow correspondence across different connector types.
+  Every final directed joint still requires a usable rule.
+- `attributes = 'instance'`: retain instance values, transform supported typed
+  geometry and remap SmartAttribute connection IDs/owners. Choose `'definition'`
+  explicitly to use replacement-definition attributes instead; conflicts are not
+  merged automatically.
+- `fixedContacts = []`: `{partId, connectionId}` references whose existing type,
+  position, normal and tangent must survive this edit. These are per-call checks,
+  not saved anchors or global constraints.
+- `positionTolerance = 1e-6` model units and `angularTolerance = 1e-6` radians govern
+  fixed-frame checks; angular tolerance also controls inferred correspondence.
+
+Preview validates topology, correspondence and staged stock, returning
+`{geometryChecked:false, replacedIds, placements}`. Each placement has `partId`,
+`partName`, `parentId`, parent/child connection IDs, cumulative `transform` and
+independent `{connectionId,type,plane}` records. It does not establish collision
+safety. Commit recalculates against live state and performs required geometry
+checks. `movedIds` covers the evaluated affected components, including unchanged
+definitions. Refunds/debits are staged together; failure commits no partial change.
+
+### Advisory frame and external-target Operations
+
+`analyzeConnectionAlternatives({part, units, positionTolerance, angularTolerance})`
+returns `{units,groups}` with authored `connectionIds`, type and independent
+origin/normal vectors. Tolerances are explicit; angles use radians. Coincidence
+suggests alternatives without changing occupancy or declaring one physical opening.
+
+`matchConnectionFrames({source, target, units, angularTolerance, mapping = null,
+allowTypeChange = false})` returns an independent complete injective connection-ID
+Map. Inference compares authored axes/types, allowing different port positions and
+dimensions. It rejects missing/ambiguous correspondence. An explicit Map states
+intent and may deliberately change relative geometry; it does not prove geometric
+equivalence. Runtime Parts must come from the same installation. Neither Operation
+stores metadata or adds constructor fields.
+
+`evaluateExternalTargets({part, units, targets, compatibility, obstacles = [],
+mode = 0})` evaluates transient placement candidates:
+
+- Target: `{owner:{namespace,id}, connectionId, type, plane}` with a runtime Plane.
+  Namespace is nonempty; owner IDs are nonempty strings or safe integers. No special
+  numeric Part-ID encoding is used.
+- Required `compatibility(source,target)` receives independent frame/reference
+  snapshots and returns a synchronous boolean. Matching types or missing catalog
+  definitions do not automatically bypass this policy.
+- Obstacles: `{owner:{namespace,id},part}` with runtime Parts. Check the complete
+  supplied obstacle set, supported collider meshes/variants and mode-1 additional
+  colliders. No stock or assembly is owned by this Operation.
+- Results include owner/target/source IDs, cumulative `transform`, independent
+  `transformedPart`, `geometryChecked:true` and `blocked`. Incompatible pairs are
+  omitted; blocked pairs remain for diagnostics.
+
+Later Aggregation placement rechecks commit-time gates. External inputs and fixed
+contacts must be resupplied after loading; they are not saved relationships. No
+routing or persistent anchor model is included.
+
+Collision reports inspect primary geometry even when enforcement is disabled,
+using the existing display fallback only for a simple empty collider. Directed
+flags preserve Collider alternative-availability semantics: one Part may have a
+free variant while the other is blocked. Pair reports do not solve simultaneous
+variant selection across obstacles. Mode-1 additional colliders remain independent
+of the primary flag. Reporting changes neither validConnections nor enforcement.
+Surface intersection does not establish solid containment, clearance or engineering
+compliance.
+
 ## Grasshopper exchange boundaries
 
 The reference target is GH Wasp 0.7.003 for the supported subset. It is not a promise

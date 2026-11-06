@@ -13,6 +13,7 @@ import { Connection } from './connection.js';
 import { Collider } from './collider.js';
 import * as THREE from 'three';
 import { copyAttributes, transformAttributes } from './attributes.js';
+import { resetIndexedRules } from './ruleIndex.js';
 
 // ==================== Part ====================
 /**
@@ -178,13 +179,7 @@ export class Part {
    * @returns {void}
    */
   resetPart(rules) {
-    let count = 0;
-    this.activeConnections = [];
-    for (let conn of this.connections) {
-      conn.generateRulesTable(rules);
-      this.activeConnections.push(count);
-      count++;
-    }
+    resetIndexedRules(this, rules);
   }
 
   /**

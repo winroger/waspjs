@@ -41,6 +41,20 @@ are not added to the model.
 
 ## Assembly changes
 
+JS-specific assembly editing uses `aggregationEditing.js` for staged forest edits,
+component transforms/attachment, fragments and joint orientation.
+`aggregationReplacement.js` shares one pose evaluator between replacement previews
+and geometry materialization/commit. `aggregationCollisions.js` and
+`geometry/placementCollision.js` provide read-only reports and shared collider choice.
+`ruleIndex.js` derives ordered tables once per reset invocation, observing in-place
+rule edits without retained caches or a new revision protocol.
+
+Staged edits copy affected instances and commit through Aggregation, invalidating
+derived queues only after success. Existing constructors and transport readers/
+writers are unchanged. Runtime fragments, advisory frame groups, pose-only plans
+and per-call external targets are not persisted model extensions. Operations validate
+frame analysis and external compatibility policy without owning another assembly.
+
 Manual, random and Field strategies select/check candidates. `_registerPart` is
 the shared internal commit point for a successful candidate: reset rule state,
 debit inventory, assign a safe ID, update parenting/graph/slots, register the Part

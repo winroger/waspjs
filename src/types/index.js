@@ -1,4 +1,23 @@
 /**
+ * Owned runtime editing value, not a wire record or runtime checkpoint. Created by
+ * Aggregation.extractFragment and accepted only by a matching library installation.
+ * @typedef {Object} AssemblyFragment
+ * @property {import('../core/part.js').Part[]} parts Independent selected instances
+ */
+
+/**
+ * Per-call replacement policies; none are persisted or added to model constructors.
+ * @typedef {Object} ReplacementOptions
+ * @property {Map<number|string,Map<number,number>>} [connectionMappings] Explicit complete injective ID maps
+ * @property {Map<number|string,number>} [rootAnchors] Old connection ID to keep fixed for each changed root
+ * @property {Array<{partId:number|string,connectionId:number}>} [fixedContacts=[]] Existing world frames to retain
+ * @property {number} [positionTolerance=0.000001] Model units
+ * @property {number} [angularTolerance=0.000001] Radians
+ * @property {boolean} [allowTypeChange=false] Final joints still require usable directed rules
+ * @property {'instance'|'definition'} [attributes='instance'] Explicit metadata/typed-value source policy
+ */
+
+/**
  * WaspJS — JSDoc transport and runtime shapes.
  * These comments are editor documentation, not generated TypeScript declarations
  * or a runtime schema validator.

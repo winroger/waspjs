@@ -9,6 +9,23 @@ Package metadata has not been assigned a new release version; publication and
 application adoption are separate actions. Use the migration below when adopting
 this source candidate.
 
+### New assembly-editing features
+
+- Add checked detached placement, disconnect/single-Part removal, component
+  movement/attachment with directed-rule-safe rerooting, exact-selection runtime
+  fragments and authored joint reorientation on Aggregation.
+- Add atomic same-library Part replacement/reflow and mesh-free replacement plans
+  sharing one frame evaluator. Commit retains required geometry checks; changed
+  roots require explicit connection anchors.
+- Add advisory frame-analysis/correspondence Operations, transient external-target
+  evaluation and read-only directed collider blockage reports. No persistent groups,
+  external anchors, catalog exchange or routing is added.
+- Index ordered rules once per Part reset, preserving duplicates, runtime selection
+  and metadata flags without stale caches or prototype patches.
+- Existing core constructors and Full/Light/compact readers/writers stay unchanged.
+  Known GH reader/continuation limits remain. Reacquire affected Part/Graph objects
+  after a successful edit.
+
 ### Consistent modules, names and results
 
 - Aggregation keeps model ownership and a shared internal placement registration

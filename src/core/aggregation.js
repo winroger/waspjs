@@ -10,6 +10,23 @@ import {
 } from './transport/aggregationModel.js';
 import { collectOpenConnections, collectValidPlacements } from './aggregationQueries.js';
 import {
+  branchIds,
+  editAssembly,
+  detach,
+  placeDetached,
+  removeOnly,
+  moveComponents,
+  componentAttachments,
+  attachComponent,
+  extractFragment,
+  insertFragment,
+  jointOrientations,
+  orientJoint,
+} from './aggregationEditing.js';
+import { replacementPreview, replaceParts } from './aggregationReplacement.js';
+import { collisionReport } from './aggregationCollisions.js';
+import { placementCollider } from './geometry/placementCollision.js';
+import {
   ModelError,
   isExpectedError,
   success,
@@ -26,17 +43,6 @@ import { Graph } from './graph.js';
 import { Field } from './field.js';
 import * as THREE from 'three';
 import { Plane } from './plane.js';
-
-/**
- * JS-specific placement helper. GH-Wasp difference: retain JS's Part-geometry
- * fallback for an empty simple collider, without a percentage shrink.
- * Explicit colliders remain authoritative. @internal
- */
-function placementCollider(part) {
-  return part.collider && (part.collider.geometry.length || part.collider.multiple)
-    ? part.collider
-    : new Collider([part.geo]);
-}
 
 /**
  * Manages procedural aggregation of parts using connection rules and collision checks.
@@ -144,6 +150,146 @@ export class Aggregation {
    */
   getBaseParts() {
     return Object.values(this.parts);
+  }
+
+  /** JS extension: stable sequence-order IDs in a component; unknown ID returns [].
+   * @param {number|string} partId
+   * @returns {Array<number|string>}
+   */
+  getComponentIds(partId) {
+    return branchIds(this, partId, true);
+  }
+
+  /** JS extension: stable sequence-order IDs in a descendant branch, including its root.
+   * @param {number|string} partId
+   * @returns {Array<number|string>}
+   */
+  getBranchIds(partId) {
+    return branchIds(this, partId);
+  }
+
+  /** Place an independent root at a cumulative positive-rigid pose; null retains the base pose.
+   * @param {string} partName Existing definition name
+   * @param {THREE.Matrix4|null} [transform=null]
+   * @returns {import('../types/index.js').WorkflowResult<Part>} Registered instance or diagnostics
+   */
+  placeDetachedPart(partName, transform = null) {
+    return placeDetached(this, partName, transform);
+  }
+
+  /** Split a parent joint without moving either resulting component.
+   * @param {number|string} partId
+   * @returns {import('../types/index.js').WorkflowResult<Part>} Detached root or diagnostics
+   */
+  disconnectPart(partId) {
+    return editAssembly(this, (context) => detach(context, partId));
+  }
+
+  /** Remove only this vertex; surviving children become roots. Existing subtree removal is unchanged.
+   * @param {number|string} partId
+   * @returns {import('../types/index.js').WorkflowResult<Part>} Removed Part or diagnostics
+   */
+  removePartOnly(partId) {
+    return removeOnly(this, partId);
+  }
+
+  /** Apply delta × previous once to the union of selected whole components.
+   * @param {Array<number|string>} partIds Nonempty selection; duplicates are ignored
+   * @param {THREE.Matrix4} delta Positive-rigid world delta
+   * @returns {import('../types/index.js').WorkflowResult<Part[]>} Moved Parts or diagnostics
+   */
+  transformComponents(partIds, delta) {
+    return moveComponents(this, partIds, delta);
+  }
+
+  /** Frame/rule-only attachment choices for any member of this component; no collision guarantee.
+   * @param {number|string} partId
+   * @returns {object[]} Independent transform choices; unknown ID gives []
+   */
+  getComponentAttachments(partId) {
+    return componentAttachments(this, partId);
+  }
+
+  /** Join existing components through explicit connection IDs, validating rerooting and geometry.
+   * @param {number|string} sourcePartId Member of the component to move
+   * @param {number} sourceConnectionId Open source endpoint
+   * @param {number|string} parentPartId Member of a different component
+   * @param {number} parentConnectionId Open destination endpoint
+   * @returns {import('../types/index.js').WorkflowResult<Part[]>} Moved Parts or diagnostics
+   */
+  attachComponent(sourcePartId, sourceConnectionId, parentPartId, parentConnectionId) {
+    return attachComponent(
+      this,
+      sourcePartId,
+      sourceConnectionId,
+      parentPartId,
+      parentConnectionId
+    );
+  }
+
+  /** Copy exactly selected Parts into an owned runtime fragment, releasing boundary joints.
+   * @param {Array<number|string>} partIds Nonempty exact selection
+   * @returns {import('../types/index.js').WorkflowResult<import('../types/index.js').AssemblyFragment>}
+   */
+  extractFragment(partIds) {
+    return extractFragment(this, partIds);
+  }
+
+  /** Insert an extracted runtime fragment using matching existing definitions and fresh IDs.
+   * Returns { parts, idMap }; refreshes rule tables from current rules, not a runtime checkpoint.
+   * @param {import('../types/index.js').AssemblyFragment} fragment Owned value from extractFragment
+   * @param {THREE.Matrix4} [delta] Positive-rigid world offset; defaults to identity
+   * @returns {import('../types/index.js').WorkflowResult<{parts:Part[],idMap:Map<number|string,number>}>}
+   */
+  insertFragment(fragment, delta) {
+    return insertFragment(this, fragment, delta);
+  }
+
+  /** Frame/rule-only choices from explicit authored connection-ID arrays; defaults retain the current pair.
+   * @param {number|string} partId Connected branch root
+   * @param {{parentConnectionIds?:number[],childConnectionIds?:number[]}} [options={}]
+   * @returns {object[]} Choices with world deltas; no collision guarantee
+   */
+  getJointOrientations(partId, options = {}) {
+    return jointOrientations(this, partId, options);
+  }
+
+  /** Reorient a descendant branch at explicit authored parent/child connections.
+   * @param {number|string} partId Connected branch root
+   * @param {number} parentConnectionId
+   * @param {number} childConnectionId
+   * @returns {import('../types/index.js').WorkflowResult<Part>} Reoriented root or diagnostics
+   */
+  orientJoint(partId, parentConnectionId, childConnectionId) {
+    return orientJoint(this, partId, parentConnectionId, childConnectionId);
+  }
+
+  /** Evaluate final replacement frames/stock without copying meshes. geometryChecked is always false.
+   * @param {Map<number|string,string>} replacements Placed IDs to existing definition names
+   * @param {import('../types/index.js').ReplacementOptions} [options={}]
+   * @returns {import('../types/index.js').WorkflowResult<object>} Independent poses/frames or diagnostics
+   */
+  getReplacementPlan(replacements, options = {}) {
+    return replacementPreview(this, replacements, options);
+  }
+
+  /** Atomically replace IDs with existing definition names and reflow affected components.
+   * options: connectionMappings/rootAnchors Maps, fixedContacts, tolerances, allowTypeChange,
+   * attributes ('instance' by default, or explicitly 'definition'). No library exchange.
+   * @param {Map<number|string,string>} replacements Placed IDs to existing definition names
+   * @param {import('../types/index.js').ReplacementOptions} [options={}]
+   * @returns {import('../types/index.js').WorkflowResult<{parts:Part[],replacedIds:Array<number|string>,movedIds:Array<number|string>}>}
+   */
+  replaceParts(replacements, options = {}) {
+    return replaceParts(this, replacements, options);
+  }
+
+  /** Read-only pairwise collider blockage, independent of the primary enforcement flag.
+   * Multi-variant results are directed availability checks, not every touching surface pair.
+   * @returns {object[]} Pair references and firstBlocked/secondBlocked flags
+   */
+  getCollisionReport() {
+    return collisionReport(this);
   }
 
   /**

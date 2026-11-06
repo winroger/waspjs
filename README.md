@@ -143,6 +143,14 @@ can limit growth. Model changes do not automatically update a renderer: add/remo
 view entities after successful edits. Keep the Aggregation as the owner of graph,
 IDs and connection occupancy. [Aggregation API](REFERENCE.md#aggregation-interface).
 
+Assembly editing also supports detached placement, disconnection, component movement
+and attachment, exact-selection fragments, authored joint reorientation and atomic
+replacement using existing definitions. For example, `assembly.disconnectPart(id)`
+returns the detached root in its checked result while retaining both components at
+their world poses. These methods use the existing exchange formats; group analysis
+and external targets add no saved fields. See
+[editing contracts and replacement options](REFERENCE.md#assembly-editing-without-transport-extensions).
+
 ## Save the result
 
 ```js

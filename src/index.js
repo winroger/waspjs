@@ -43,3 +43,6 @@ export { createField } from './operations/createField.js';
 export { orientField } from './operations/orientField.js';
 export { preflightDataset } from './operations/preflightDataset.js';
 export { importAggregation } from './operations/importAggregation.js';
+export { analyzeConnectionAlternatives } from './operations/analyzeConnectionAlternatives.js';
+export { matchConnectionFrames } from './operations/matchConnectionFrames.js';
+export { evaluateExternalTargets } from './operations/evaluateExternalTargets.js';
