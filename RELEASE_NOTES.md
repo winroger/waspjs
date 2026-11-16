@@ -9,6 +9,16 @@ Package metadata has not been assigned a new release version; publication and
 application adoption are separate actions. Use the migration below when adopting
 this source candidate.
 
+### Connection occupancy queries
+
+- Complete the GH `check_blocked_connections` counterpart's connection-origin and
+  custom-graph modes on `Aggregation.checkBlockedConnections`. The return value
+  remains an independent array of free connection indices; no new API or transport
+  fields, automatic slot updates or multi-edge graph semantics are introduced.
+- Connection-only mode retains every blocked slot between the same two Parts,
+  using position and strict model-unit tolerance without rule/orientation checks.
+  Repeated hits no longer have the upstream Python list-removal failure.
+
 ### New assembly-editing features
 
 - Add checked detached placement, disconnect/single-Part removal, component

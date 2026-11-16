@@ -627,8 +627,27 @@ attribute Connection list produce diagnostics in the checked query. Direct Smart
 **free connection indices**. It checks strict distance `< tolerance` from each
 connection origin to other display-mesh surfaces and skips equal-ID Parts.
 It does not use active slots, colliders or the graph; an interior point away from
-surfaces can be free. Empty queried meshes throw. `connectionsOnly=true` and custom
-graphs are unsupported. Visibility and scene-parent transforms are excluded.
+surfaces can be free. Empty queried meshes throw. Visibility and scene-parent
+transforms are excluded.
+
+With `connectionsOnly=true`, every slot is checked against every connection origin
+on the other Parts, regardless of type, orientation, rules, active slots, meshes,
+colliders or the sequence graph. Every coincident slot is excluded, including
+several different contacts between the same two Parts. Both geometric modes skip
+same-ID Parts and compare strict distance `< tolerance` in model units. The default
+0.002 reproduces the pinned GH reference-run tolerance; GH itself derives its global
+tolerance from the Rhino document. No automatic unit scaling is performed.
+
+A non-null `customGraph` must be a runtime Graph and takes precedence over either
+geometric mode. Outgoing `conn_start` indices for the queried Part are excluded;
+incoming edges do not close slots implicitly. Missing nodes leave all slots free.
+The existing graph stores one connection pair per directed Part pair, so use the
+connection-origin mode to query all contacts between the same two Parts.
+
+Queries return independent index arrays and do not change `activeConnections`,
+rule tables or either graph. Applications can derive occupancy and apply stricter
+mating policies separately. Repeated coincident neighbours close each index once;
+the Python list-removal exception on repeated hits is not reproduced.
 
 ## Scalar Fields
 

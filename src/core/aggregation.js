@@ -654,31 +654,49 @@ export class Aggregation {
   }
 
   /**
-   * GH counterpart: aggregation.py::check_blocked_connections, standard geometry path.
-   * Despite the upstream name, returns FREE connection indices. Compare each placed
-   * connection origin with other Parts' display-mesh surfaces using strict distance
-   * < tolerance. Collider, mode, active_connections and graph do not define this query.
-   * Same-ID Parts are skipped, matching GH. Model units, no up-axis conversion.
-   * Compatibility limitation: connections_only/custom_graph variants are not ported.
-   * @param {Part} part Placed Part with the same ID convention as this aggregation
-   * @param {boolean} [connectionsOnly=false] Reserved GH variant; true is rejected
-   * @param {Graph|null} [customGraph=null] Reserved GH variant; non-null is rejected
-   * @param {number} [tolerance=0.002] Model units; pinned GH global default
+   * GH counterpart: aggregation.py::check_blocked_connections. Return FREE connection
+   * indices without changing slots, rules, geometry or the graph. The default mode
+   * checks origins against other Parts' display surfaces; connectionsOnly checks
+   * all other connection origins, independent of normals, types and rules.
+   * A custom graph takes precedence and closes its outgoing conn_start indices.
+   * Same-ID Parts are skipped. Strict distance < tolerance uses model units.
+   * GH-Wasp difference: repeated contacts close an index once instead of raising
+   * when the Python list-removal path encounters it on several neighbouring Parts.
+   * @param {Part} part Placed Part with the aggregation's ID convention
+   * @param {boolean} [connectionsOnly=false] Compare origins instead of display surfaces
+   * @param {Graph|null} [customGraph=null] Use outgoing graph connections instead of geometry
+   * @param {number} [tolerance=0.002] Model units; pinned reference-run GH tolerance
    * @returns {number[]} Free indices into part.connections, not Connection.id values
    */
   // Geometric inspection
   checkBlockedConnections(part, connectionsOnly = false, customGraph = null, tolerance = 0.002) {
-    if (connectionsOnly !== false || customGraph !== null) {
-      throw new ModelError('Only the standard geometric blocked-connection query is implemented');
-    }
+    if (typeof connectionsOnly !== 'boolean')
+      throw new ModelError('Expected a boolean connectionsOnly flag');
     if (!Number.isFinite(tolerance) || tolerance < 0)
       throw new ModelError('Invalid connection tolerance');
+    if (customGraph !== null) {
+      if (!(customGraph instanceof Graph)) throw new ModelError('Expected a Graph');
+      const closed = new Set(
+        Object.values(customGraph.graphDictionary[part.id] || {}).map((edge) => edge.conn_start)
+      );
+      return part.connections.flatMap((_, index) => (closed.has(index) ? [] : [index]));
+    }
     const others = this.aggregatedParts.filter((other) => other.id !== part.id);
     return part.connections.flatMap((connection, index) => {
       const origin = connection.plane.origin;
       if (!origin.toArray().every(Number.isFinite))
         throw new ModelError('Invalid connection origin');
-      return others.some((other) => distanceToMesh(origin, other.geo) < tolerance) ? [] : [index];
+      const blocked = others.some((other) =>
+        connectionsOnly
+          ? other.connections.some((candidate) => {
+              const otherOrigin = candidate.plane.origin;
+              if (!otherOrigin.toArray().every(Number.isFinite))
+                throw new ModelError('Invalid connection origin');
+              return origin.distanceTo(otherOrigin) < tolerance;
+            })
+          : distanceToMesh(origin, other.geo) < tolerance
+      );
+      return blocked ? [] : [index];
     });
   }
 

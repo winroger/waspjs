@@ -282,7 +282,7 @@ describe('geometric free slots and component validity', () => {
     expect(getValidSmartAttributes(a, ['ignore']).value[0][0][0].value).toBe('ignore');
     expect(getValidSmartAttributes(new Aggregation('empty', [], []), ['ignore']).value).toEqual([]);
   });
-  it('does not reproduce GH empty-mesh false blocking and rejects unsupported query variants', () => {
+  it('does not reproduce GH empty-mesh false blocking and supports non-mesh queries', () => {
     const a = make(corpus.cases.find((s) => s.id === 'empty_mesh'));
     expect(reference.cases.empty_mesh.free).toEqual([]);
     expect(() => a.checkBlockedConnections(a.aggregatedParts[0])).toThrow(/empty mesh/);
@@ -292,10 +292,10 @@ describe('geometric free slots and component validity', () => {
         diagnostics: expect.arrayContaining([expect.objectContaining({ severity: 'error' })]),
       })
     );
-    expect(() => a.checkBlockedConnections(a.aggregatedParts[0], true)).toThrow(/standard/);
-    expect(() => a.checkBlockedConnections(a.aggregatedParts[0], false, new api.Graph())).toThrow(
-      /standard/
-    );
+    expect(a.checkBlockedConnections(a.aggregatedParts[0], true)).toEqual([0, 1, 2]);
+    expect(a.checkBlockedConnections(a.aggregatedParts[0], false, new api.Graph())).toEqual([
+      0, 1, 2,
+    ]);
   });
   it('rejects invalid masks in the operation, invalid names and invalid tolerances', () => {
     const a = make(corpus.cases[0]);
