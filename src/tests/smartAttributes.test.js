@@ -1,19 +1,10 @@
-/** WaspJS — actual GH SmartAttribute and surface-query comparisons. */
+/** WaspJS — kept GH SmartAttribute records and blocked-connection surface queries. */
 import { describe, expect, it } from 'vitest';
 import { Matrix4, BufferGeometry, Float32BufferAttribute, Mesh, Group } from 'three';
 import { writeFileSync } from 'node:fs';
 import process from 'node:process';
 import * as api from '../index.js';
-import {
-  Attribute,
-  SmartAttribute,
-  Part,
-  Aggregation,
-  Collider,
-  Connection,
-  meshFromData,
-  getValidSmartAttributes,
-} from '../index.js';
+import { Part, Aggregation, Collider, meshFromData } from '../index.js';
 import corpus from './fixtures/gh-smart-attribute-cases.json';
 import reference from './fixtures/gh-smart-attribute-reference.json';
 import dockingCorpus from './fixtures/gh-rules-cases.json';
@@ -70,57 +61,50 @@ function make(spec) {
   aggregation.aggregatedParts = parts;
   return aggregation;
 }
-describe('SmartAttribute model measured in GH', () => {
+describe('SmartAttribute records measured in GH', () => {
   it('identifies native source/runtime and the component-only capture adapter', () => {
     expect(reference.provenance.kind).toBe('executed-gh-wasp-core-in-rhino');
     expect(reference.provenance.gh_commit).toBe('9bf05acd945e8581244a6ef3bf5a0733018c9b6d');
     expect(reference.provenance.component_body).toContain('verified original main');
     expect(reference.provenance.wasp_global_tolerance).toBe(0.002);
+    expect(api).not.toHaveProperty('SmartAttribute');
   });
-  for (const spec of corpus.attributes) {
-    for (const path of ['source', 'copied', 'placed', 'chained', 'full']) {
-      it(`${spec.name} / ${path}: preserves the measured class, values, frames and mask`, () => {
-        const source = SmartAttribute.fromData(clone(spec));
-        const before = source.toData();
-        const result =
-          path === 'source'
-            ? source
-            : path === 'copied'
-              ? source.copy()
-              : path === 'placed'
-                ? source.transform(transforms[0])
-                : path === 'chained'
-                  ? source.transform(transforms[0]).transform(transforms[1])
-                  : Attribute.fromData(source.transform(transforms[0]).toData());
-        expect(result).toBeInstanceOf(SmartAttribute);
-        compare(
-          result.toData(),
-          reference.part_paths[path].find((a) => a.name === spec.name)
-        );
-        expect(source.toData()).toEqual(before);
-      });
-    }
+  for (const path of ['source', 'copied', 'placed', 'chained', 'full', 'light']) {
+    it(`${path}: keeps measured values, slot frames and masks on the Part`, () => {
+      const source = base();
+      const before = source.toData();
+      const placed = source.transform(transforms[0]);
+      const result =
+        path === 'source'
+          ? source
+          : path === 'copied'
+            ? source.copy()
+            : path === 'placed'
+              ? placed
+              : path === 'chained'
+                ? placed.transform(transforms[1])
+                : path === 'full'
+                  ? Part.fromData(placed.toData())
+                  : Part.fromData(placed.toData(false, false), source);
+      compare(result.attributes, reference.part_paths[path]);
+      expect(source.toData()).toEqual(before);
+    });
   }
-  it('keeps the established JSON-array Part API and accepts explicit SmartAttribute instances', () => {
-    const attr = SmartAttribute.fromData(corpus.attributes[0]);
-    const p = new Part('A', base().geo, [], base().collider, [attr]);
-    expect(p.attributes[0]).toEqual(attr.toData());
-    expect(p.attributes[0]).not.toBeInstanceOf(SmartAttribute);
-  });
   it('provides independent connections/masks/static values rather than GH aliases', () => {
     expect(reference.ownership).toMatchObject({
       connections_shared: true,
       mask_shared: true,
       values_shared: true,
     });
-    const a = SmartAttribute.fromData(corpus.attributes[0]);
-    for (const copy of [a.copy(), a.transform(transforms[0])]) {
-      copy.connections[0].id = 77;
-      copy.connections[0].plane.origin.x = 123;
-      copy.connectionMask[0] = -1;
-      copy.values[0].value = 'changed';
+    const source = base();
+    for (const copy of [source.copy(), source.transform(transforms[0])]) {
+      const attribute = copy.attributes[0];
+      attribute.connections[0].id = 77;
+      attribute.connections[0].plane.origin[0] = 123;
+      attribute.conn_mask[0] = -1;
+      attribute.values[0].value = 'changed';
     }
-    compare(a.toData(), corpus.attributes[0]);
+    compare(source.attributes, reference.part_paths.source);
   });
   it('preserves unknown envelope, connection, plane and value metadata independently', () => {
     const data = clone(corpus.attributes[0]);
@@ -128,43 +112,23 @@ describe('SmartAttribute model measured in GH', () => {
     data.connections[0].vendor = { nested: [2] };
     data.connections[0].plane.vendor = { nested: [3] };
     data.values[0].vendor = { nested: [4] };
-    const a = SmartAttribute.fromData(data);
-    const copy = a.copy().transform(transforms[0]).toData();
-    compare(copy, data);
+    const source = new Part('A', base().geo, [], base().collider, [data]);
+    const copy = source.copy().transform(transforms[0]).attributes[0];
+    expect(copy).toEqual(data);
     copy.vendor.nested[0] = 8;
     copy.connections[0].vendor.nested[0] = 8;
     copy.connections[0].plane.vendor.nested[0] = 8;
-    compare(a.toData(), data);
-  });
-  for (const spec of corpus.invalid) {
-    it(`${spec.id}: rejects malformed masks with a deliberate GH difference`, () => {
-      const data = clone(corpus.attributes[0]);
-      data.conn_mask = spec.mask;
-      data.connections = data.connections.slice(0, spec.connections ?? 3);
-      expect(() => SmartAttribute.fromData(data)).toThrow(/mask/);
-    });
-  }
-  it('requires declared transport fields and valid connection IDs', () => {
-    const data = clone(corpus.attributes[0]);
-    delete data.conn_mask;
-    expect(() => SmartAttribute.fromData(data)).toThrow(/conn_mask/);
-    data.conn_mask = [1];
-    data.connections[0].id = 'invalid';
-    expect(() => SmartAttribute.fromData(data)).toThrow(/connection ID/);
+    expect(source.attributes[0]).toEqual(data);
   });
 });
-describe('geometric free slots and component validity', () => {
+describe('geometric free slots', () => {
   for (const spec of corpus.cases) {
     if (spec.id === 'empty_mesh') continue;
-    it(`${spec.id}: matches GH geometry and valid typed values without changing state`, () => {
+    it(`${spec.id}: matches GH geometry without changing state`, () => {
       const a = make(spec);
       const before = a.aggregatedParts.map((p) => p.toData());
       const p = a.aggregatedParts[0];
       expect(a.checkBlockedConnections(p)).toEqual(reference.cases[spec.id].free);
-      compare(
-        getValidSmartAttributes(a, corpus.attribute_ids).value[0],
-        reference.cases[spec.id].valid
-      );
       expect(a.aggregatedParts.map((p) => p.toData())).toEqual(before);
       expect(reference.cases[spec.id].query_unchanged).toBe(true);
     });
@@ -178,7 +142,7 @@ describe('geometric free slots and component validity', () => {
       'blocked0_pose0',
       'blocked02_pose1',
     ]) {
-      it(`${id}: full=${full} aggregation import preserves masks, placed attributes and validity`, () => {
+      it(`${id}: full=${full} aggregation import preserves masks, placed attributes and free slots`, () => {
         const a = make(corpus.cases.find((s) => s.id === id));
         // Include independent bases for Light geometry recovery.
         a.parts = Object.fromEntries(a.aggregatedParts.map((p) => [p.name, p.copy()]));
@@ -200,16 +164,12 @@ describe('geometric free slots and component validity', () => {
         }
         const raw = a.toData(full);
         const loaded = Aggregation.fromData(raw);
-        compare(
-          getValidSmartAttributes(loaded, corpus.attribute_ids).value[0],
-          reference.cases[id].valid
-        );
-        compare(loaded.aggregatedParts[0].attributes, a.aggregatedParts[0].attributes);
-        compare(
-          getValidSmartAttributes(Aggregation.fromData(loaded.toData(full)), corpus.attribute_ids)
-            .value[0],
-          reference.cases[id].valid
-        );
+        const free = reference.cases[id].free;
+        expect(loaded.checkBlockedConnections(loaded.aggregatedParts[0])).toEqual(free);
+        expect(loaded.aggregatedParts[0].attributes).toEqual(a.aggregatedParts[0].attributes);
+        const again = Aggregation.fromData(loaded.toData(full));
+        expect(again.aggregatedParts[0].attributes).toEqual(a.aggregatedParts[0].attributes);
+        expect(again.checkBlockedConnections(again.aggregatedParts[0])).toEqual(free);
       });
     }
   }
@@ -242,88 +202,27 @@ describe('geometric free slots and component validity', () => {
     raw.attributes = [];
     expect(Part.fromData(raw, b).attributes).toEqual([]);
   });
-  it('uses attribute connection IDs as returned slot indices, preserving GH noncontiguous-ID semantics', () => {
+  it('returns slot indices rather than noncontiguous Connection IDs', () => {
     const a = make(corpus.cases[0]);
     a.aggregatedParts[0].connections.forEach((c, i) => {
       c.id = 99 + i;
     });
-    a.aggregatedParts[0].attributes = [
-      new SmartAttribute(
-        'ids',
-        [{ type: 'Point', value: [1, 2, 3], valid: true }],
-        true,
-        [new Connection(a.aggregatedParts[0].connections[0].plane, 'x', 'A', 99)],
-        [1]
-      ).toData(),
-    ];
     expect(a.checkBlockedConnections(a.aggregatedParts[0])).toEqual([0, 1, 2]);
-    expect(getValidSmartAttributes(a, ['ids']).value[0]).toEqual(reference.noncontiguous_id_values);
-  });
-  it('keeps the first matching attribute even when invalid; repeated names and missing names follow GH', () => {
-    const a = make(corpus.cases[0]);
-    const first = clone(corpus.attributes[0]);
-    first.name = 'same';
-    first.conn_mask = [-1];
-    const second = clone(first);
-    second.conn_mask = [1];
-    a.aggregatedParts[0].attributes = [first, second];
-    expect(getValidSmartAttributes(a, ['same', 'same', 'missing']).value[0]).toEqual(
-      reference.duplicate_name_values
-    );
-    a.aggregatedParts[0].attributes = [second];
-    expect(getValidSmartAttributes(a, ['same', 'same']).value[0]).toHaveLength(2);
-  });
-  it('returns independent values and preserves row alignment, including Parts without attributes', () => {
-    const a = make(corpus.cases.find((s) => s.id === 'blocked0'));
-    const result = getValidSmartAttributes(a, ['ignore']).value;
-    expect(result).toHaveLength(2);
-    expect(result[1]).toEqual([]);
-    result[0][0][0].value = 'changed';
-    expect(getValidSmartAttributes(a, ['ignore']).value[0][0][0].value).toBe('ignore');
-    expect(getValidSmartAttributes(new Aggregation('empty', [], []), ['ignore']).value).toEqual([]);
   });
   it('does not reproduce GH empty-mesh false blocking and supports non-mesh queries', () => {
     const a = make(corpus.cases.find((s) => s.id === 'empty_mesh'));
     expect(reference.cases.empty_mesh.free).toEqual([]);
     expect(() => a.checkBlockedConnections(a.aggregatedParts[0])).toThrow(/empty mesh/);
-    expect(getValidSmartAttributes(a, ['ignore'])).toEqual(
-      expect.objectContaining({
-        value: null,
-        diagnostics: expect.arrayContaining([expect.objectContaining({ severity: 'error' })]),
-      })
-    );
     expect(a.checkBlockedConnections(a.aggregatedParts[0], true)).toEqual([0, 1, 2]);
     expect(a.checkBlockedConnections(a.aggregatedParts[0], false, new api.Graph())).toEqual([
       0, 1, 2,
     ]);
   });
-  it('rejects invalid masks in the operation, invalid names and invalid tolerances', () => {
+  it('rejects invalid tolerances', () => {
     const a = make(corpus.cases[0]);
-    a.aggregatedParts[0].attributes[0].conn_mask = [2];
-    expect(getValidSmartAttributes(a, ['free0'])).toEqual(
-      expect.objectContaining({
-        value: null,
-        diagnostics: expect.arrayContaining([expect.objectContaining({ severity: 'error' })]),
-      })
-    );
-    for (const ids of [[], null, [1]])
-      expect(getValidSmartAttributes(a, ids)).toEqual(
-        expect.objectContaining({
-          value: null,
-          diagnostics: expect.arrayContaining([expect.objectContaining({ severity: 'error' })]),
-        })
-      );
     for (const tolerance of [-1, NaN, Infinity, '0.002']) {
       expect(() => a.checkBlockedConnections(a.aggregatedParts[0], false, null, tolerance)).toThrow(
         /tolerance/
-      );
-      expect(
-        getValidSmartAttributes(new Aggregation('empty', [], []), ['ignore'], tolerance)
-      ).toEqual(
-        expect.objectContaining({
-          value: null,
-          diagnostics: expect.arrayContaining([expect.objectContaining({ severity: 'error' })]),
-        })
       );
     }
     expect(a.checkBlockedConnections(a.aggregatedParts[0], false, null, 0)).toEqual([0, 1, 2]);

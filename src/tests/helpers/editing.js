@@ -1,7 +1,7 @@
 /** Synthetic public assembly fixtures; no manufacturer data. */
 import { BoxGeometry, Mesh, Matrix4, Vector3 } from 'three';
 import { expect } from 'vitest';
-import { Aggregation, Part, Plane, Connection, Collider, Rule, PartCatalog } from '../../index.js';
+import { Aggregation, Part, Plane, Connection, Collider, Rule } from '../../index.js';
 
 export const translation = (x = 0, y = 0, z = 0) => new Matrix4().makeTranslation(x, y, z);
 export function definition(name = 'A', length = 2, variants = false) {
@@ -21,25 +21,13 @@ export function definition(name = 'A', length = 2, variants = false) {
     { note: { value: 'owned' } },
   ]);
 }
-export function fixture({ stock = null, parts = [definition('A'), definition('B', 4)] } = {}) {
+export function fixture({ parts = [definition('A'), definition('B', 4)] } = {}) {
   const rules = [];
   for (const a of parts)
     for (const b of parts)
       for (const ca of a.connections)
         for (const cb of b.connections) rules.push(new Rule(a.name, ca.id, b.name, cb.id));
-  const assembly = new Aggregation(
-    'edit',
-    parts,
-    rules,
-    42,
-    0,
-    stock === null
-      ? null
-      : new PartCatalog(
-          parts.map((p) => p.name),
-          stock
-        )
-  );
+  const assembly = new Aggregation('edit', parts, rules, 42);
   assembly.collisionCheck = false;
   return assembly;
 }
@@ -53,8 +41,6 @@ export function state(a) {
     data: globalThis.structuredClone(a.toData()),
     next: a._nextId,
     removed: [...a.removedParts],
-    queue: [...a.aggregationQueue],
-    dirty: a._fieldQueueDirty,
   };
 }
 export function roundtrip(a) {

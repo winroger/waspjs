@@ -2,30 +2,10 @@
  * WaspJS — shared workflow validation policies and diagnostics.
  * JS-specific helpers; GH component defaults are applied by the calling workflow.
  */
-import { isExpectedError } from '../contracts/results.js';
 
 /** @internal Add a contextual issue without requiring a UI or throwing for user input. */
 export function issue(diagnostics, code, path, message, severity = 'error') {
   diagnostics.push({ severity, code, path, message });
-}
-
-/** @internal GH reserved characters apply to authoring, not legacy import. */
-export function validateName(value, path, diagnostics, allowEmpty = false) {
-  if (typeof value !== 'string' || (!allowEmpty && value.length === 0) || /[_|> ]/.test(value)) {
-    issue(
-      diagnostics,
-      'invalid_name',
-      path,
-      'Expected a string without _, |, > or spaces' + (allowEmpty ? '' : ', and not empty')
-    );
-  }
-}
-
-/** @internal Record validation or construction failure with a workflow-relative location. */
-export function inputDiagnostic(diagnostics, error, path = error.path ?? '') {
-  // Known guards carry a code. Unexpected defects/host overrides must remain visible.
-  if (!isExpectedError(error)) throw error;
-  issue(diagnostics, error.code, path, error.message);
 }
 
 /** @internal Reject values JSON cannot preserve; recursion tracks ancestors, not shared references. */
@@ -65,16 +45,6 @@ export function validateJson(value, path, diagnostics, ancestors = new Set()) {
 /** @internal All-or-nothing construction; advisory warnings do not prevent a value. */
 export function hasErrors(diagnostics) {
   return diagnostics.some((item) => item.severity === 'error');
-}
-
-/** @internal Rebase child workflow diagnostics without changing their source objects. */
-export function appendDiagnostics(diagnostics, items, prefix) {
-  diagnostics.push(
-    ...items.map((item) => ({
-      ...item,
-      path: prefix + (item.path ? (item.path.startsWith('[') ? '' : '.') + item.path : ''),
-    }))
-  );
 }
 
 /** @internal Validate workflow option structure before callers read properties. */

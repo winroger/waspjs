@@ -1,17 +1,7 @@
 /** WaspJS — transformed reusable-base persistence regressions; JS evidence only. */
 import { describe, expect, it } from 'vitest';
 import { Matrix4 } from 'three';
-import {
-  AdvancedPart,
-  Aggregation,
-  Collider,
-  Part,
-  PartCatalog,
-  Rule,
-  importAggregation,
-  loadAggregation,
-  preflightDataset,
-} from '../index.js';
+import { Aggregation, Collider, Part, Rule, importAggregation } from '../index.js';
 import { isExpectedError } from '../contracts/results.js';
 import corpus from './fixtures/gh-rules-cases.json';
 const clone = (value) => globalThis.structuredClone(value);
@@ -41,29 +31,29 @@ function bases(pose, advanced = false) {
       },
       { vendor: { keep: ['static'] } },
     ];
+    // A kept AdvancedPart record: its additional collider follows each placement.
     const part = advanced
-      ? new AdvancedPart(
-          source.name,
-          source.geo,
-          source.connections,
-          source.collider,
-          source.attributes,
-          new Collider([source.geo], true, true, [source.connections[0].copy()], [0])
-        )
+      ? Part.fromData({
+          ...source.toData(),
+          class_type: 'AdvancedPart',
+          add_collider: new Collider(
+            [source.geo],
+            true,
+            true,
+            [source.connections[0].copy()],
+            [0]
+          ).toData(),
+          adjacency_const: [],
+          sub_parts: [],
+        })
       : source;
     const transform = i ? pose.clone().multiply(new Matrix4().makeRotationX(0.4)) : pose;
     return part.transform(transform);
   });
 }
-function assembly(pose, advanced = false, inventory = true) {
+function assembly(pose, advanced = false) {
   const parts = bases(pose, advanced);
-  const catalog = inventory
-    ? new PartCatalog(
-        parts.map((p) => p.name),
-        parts.map(() => 6)
-      )
-    : null;
-  const a = new Aggregation('posed-bases', parts, corpus.rules.map(Rule.fromData), 42, 0, catalog);
+  const a = new Aggregation('posed-bases', parts, corpus.rules.map(Rule.fromData), 42);
   a.collisionCheck = false;
   expect(a.placeFirstPart('A').value).not.toBeNull();
   expect(a.placePartAtConnection(0, 0, 'B', 1).value).not.toBeNull();
@@ -81,13 +71,6 @@ describe('reusable base reference poses', () => {
       for (const full of [false, true]) {
         it(`pose ${poseId}, advanced=${advanced}, full=${full}: repeated persistence and continuation`, () => {
           const source = assembly(pose, advanced);
-          expect(
-            preflightDataset({
-              parts: source.getBaseParts(),
-              rules: source.rules,
-              catalog: source.catalog,
-            }).value
-          ).not.toBeNull();
           const baseBefore = source.getBaseParts().map((p) => p.toData());
           let restored = source;
           for (let cycle = 0; cycle < 3; cycle++) {
@@ -118,65 +101,22 @@ describe('reusable base reference poses', () => {
         });
       }
     }
-    it(`pose ${poseId}: compact reload keeps absolute placement and external bases unchanged`, () => {
-      const source = assembly(pose, false, false),
-        parts = source.getBaseParts();
-      const before = parts.map((p) => p.toData());
-      let restored = source;
-      for (let cycle = 0; cycle < 3; cycle++) {
-        const raw = restored.toFileData(),
-          original = clone(raw);
-        const result = loadAggregation(raw, parts, source.rules, 42);
-        expect(result.diagnostics).toEqual([]);
-        restored = result.value;
-        restored.collisionCheck = false; // Compact does not carry this setting.
-        sameState(restored, source);
-        expect(raw).toEqual(original);
-      }
-      expect(restored.placePartAtConnection(1, 0, 'B', 1).value).not.toBeNull();
-      source.placePartAtConnection(1, 0, 'B', 1);
-      sameState(restored, source);
-      expect(parts.map((p) => p.toData())).toEqual(before);
-    });
   }
-  it.each([true, false])('preserves Mode-1 additional-collider decisions with Full=%s', (full) => {
-    const source = assembly(poses[1], true, false);
-    source.mode = 1;
-    source.collisionCheck = true;
-    const restored = importAggregation({ format: 'core', data: source.toData(full) }).value;
-    sameState(restored, source);
-    const options = (a) => a.getValidPlacementsForPart('B').map((p) => p.transformedPart.toData());
-    numeric(options(restored), options(source));
-    const before = restored.toData();
-    const actual = restored.placePartAtConnection(1, 0, 'B', 1);
-    const expected = source.placePartAtConnection(1, 0, 'B', 1);
-    expect(actual.diagnostics).toEqual(expected.diagnostics);
-    expect(actual.value === null).toBe(expected.value === null);
-    sameState(restored, source);
-    if (actual.value === null) expect(restored.toData()).toEqual(before);
-  });
-  it('recovers only omitted values relative to the base; explicit empty/null data stays explicit', () => {
-    const base = bases(poses[1], true)[0];
+  it('recovers only omitted values relative to the base; explicit empty data stays explicit', () => {
+    const base = bases(poses[1])[0];
     const placed = base.transform(new Matrix4().makeTranslation(-2, 4, 1));
     const raw = placed.toData(false, false),
       beforeBase = base.toData();
     delete raw.attributes;
-    delete raw.add_collider;
     const before = clone(raw);
-    const recovered = AdvancedPart.fromData(raw, base);
+    const recovered = Part.fromData(raw, base);
     numeric(recovered.toData(), placed.toData());
     numeric(recovered.center.toArray(), placed.center.toArray());
-    expect(recovered.additionalCollider.geometry[0].geometry).not.toBe(
-      base.additionalCollider.geometry[0].geometry
-    );
+    expect(recovered.geo.geometry).not.toBe(base.geo.geometry);
     raw.attributes = [];
-    raw.add_collider = null;
-    const cleared = AdvancedPart.fromData(raw, base);
-    expect(cleared.attributes).toEqual([]);
-    expect(cleared.additionalCollider).toBeNull();
+    expect(Part.fromData(raw, base).attributes).toEqual([]);
     expect(base.toData()).toEqual(beforeBase);
     delete raw.attributes;
-    delete raw.add_collider;
     expect(raw).toEqual(before);
   });
   it('guards a singular base reference only when reconstruction actually needs its inverse', () => {

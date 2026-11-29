@@ -1,23 +1,19 @@
-/** WaspJS — Full/Light and compact assembly transport; Aggregation remains the model owner. */
+/** WaspJS — Full/Light assembly transport; Aggregation remains the model owner. */
 import { ModelError } from '../../contracts/results.js';
-import { Part, AdvancedPart } from '../part.js';
+import { Part } from '../part.js';
 import { Rule } from '../rule.js';
 import { Graph } from '../graph.js';
-import { Field } from '../field.js';
-import { PartCatalog } from '../partCatalog.js';
-import { supportedMode } from '../aggregationMode.js';
-import { transformToData } from './matrixData.js';
 import {
   aggregationListFromData,
   aggregationPartsFromData,
   assertAggregationState,
 } from './aggregationData.js';
 
+// Compatibility limitation: AdvancedPart records load as Part with their extra keys kept.
 function restorePart(partData, basePart = null) {
-  if (partData['class_type'] === 'Part') {
+  if (['Part', 'AdvancedPart'].includes(partData.class_type)) {
     return Part.fromData(partData, basePart);
   }
-  if (partData.class_type === 'AdvancedPart') return AdvancedPart.fromData(partData, basePart);
 
   throw new ModelError(`Unsupported part class_type: ${partData['class_type']}`);
 }
@@ -48,14 +44,8 @@ function sequenceGraph(parts) {
 /** Reconstruct prepared core records without a second model owner. @internal */
 export function readAggregation(Aggregation, data) {
   if (data.aggregation_name !== undefined && data.name === undefined) {
-    throw new ModelError('Compact data requires loadAggregation with external base parts');
+    throw new ModelError('Compact Save/Load data is not supported; use Full/Light data');
   }
-  const mode = supportedMode(data.mode ?? 0);
-  if (data.field != null && !Array.isArray(data.field))
-    throw new ModelError('Field data must be an array');
-  if (data.field?.length && mode !== 0)
-    throw new ModelError('Fields outside aggregation mode 0 are not implemented');
-  const fields = (data.field ?? []).map((raw) => Field.fromData(raw));
   if (data.coll_check != null && typeof data.coll_check !== 'boolean')
     throw new ModelError('Invalid coll_check');
   const dName = data['name'];
@@ -65,29 +55,18 @@ export function readAggregation(Aggregation, data) {
 
   const dRndSeed = data['rnd_seed'];
 
-  if (
-    data.global_constraints != null &&
-    (!Array.isArray(data.global_constraints) || data.global_constraints.length > 0)
-  ) {
-    throw new ModelError('Global constraints deserialization is not implemented');
-  }
-  if (data.catalog != null && mode !== 0) {
-    throw new ModelError('Inventory catalog is not implemented outside aggregation mode 0');
-  }
-  const catalog = data.catalog == null ? null : PartCatalog.fromData(data.catalog);
-  const aggregation = new Aggregation(dName, dParts, dRules, dRndSeed, mode, catalog, fields);
+  const aggregation = new Aggregation(dName, dParts, dRules, dRndSeed, data.mode ?? 0);
   aggregation.collisionCheck = data.coll_check ?? true;
+  // Compatibility limitation: field, catalog and global_constraints stay unknown keys,
+  // kept and written back unchanged without being evaluated.
   const known = new Set([
     'object_type',
     'name',
     'parts',
     'rules',
     'rnd_seed',
-    'global_constraints',
-    'catalog',
     'mode',
     'coll_check',
-    'field',
     'graph',
     'include_aggr_geo',
     'aggregated_parts',
@@ -162,8 +141,7 @@ export function readAggregation(Aggregation, data) {
 
 /** Serialize supported model state independently of editing algorithms. @internal */
 export function writeAggregation(aggregation, includeAggrGeo = true) {
-  const mode = supportedMode(aggregation.mode);
-  aggregation._assertFieldSupport();
+  const extra = globalThis.structuredClone(aggregation._extraData);
   const aggregatedParts = Object.fromEntries(
     aggregation.aggregatedParts.map((part) => [
       String(part.id),
@@ -172,20 +150,19 @@ export function writeAggregation(aggregation, includeAggrGeo = true) {
   );
   const aggregatedPartsSequence = aggregation.aggregatedParts.map((part) => part.id);
 
+  // GH from_data reads these keys directly, so absent kept values get GH empty defaults.
   return {
-    ...globalThis.structuredClone(aggregation._extraData),
+    ...extra,
     object_type: 'Aggregation',
     name: aggregation.name,
     parts: Object.values(aggregation.parts).map((part) => part.toData()),
     rules: aggregation.rules.map((rule) => rule.toData()),
     rnd_seed: aggregation.randomSeed,
-    global_constraints: [],
-    catalog: aggregation._getCatalog()?.toData() ?? null,
-    mode,
+    global_constraints: Object.hasOwn(extra, 'global_constraints') ? extra.global_constraints : [],
+    catalog: Object.hasOwn(extra, 'catalog') ? extra.catalog : null,
+    mode: aggregation.mode,
     coll_check: aggregation.collisionCheck,
-    field: aggregation.getFields().length
-      ? aggregation.getFields().map((field) => field.toData())
-      : null,
+    field: Object.hasOwn(extra, 'field') ? extra.field : null,
     // Legacy callers can supply placed parts directly; recover their graph
     // for export without mutating the aggregation during serialization.
     graph: (aggregation.graph.getNodes().length
@@ -195,33 +172,5 @@ export function writeAggregation(aggregation, includeAggrGeo = true) {
     include_aggr_geo: includeAggrGeo,
     aggregated_parts: aggregatedParts,
     aggregated_parts_sequence: aggregatedPartsSequence,
-  };
-}
-
-/** Serialize the intentionally narrower compact transport. @internal */
-export function writeCompactAggregation(aggregation) {
-  if (aggregation.getFields().length)
-    throw new ModelError('Compact format cannot preserve Fields; use full/light core data');
-  if (aggregation._getCatalog())
-    throw new ModelError(
-      'Compact format cannot preserve inventory catalog; use full/light core data'
-    );
-  const parts = Object.fromEntries(
-    aggregation.aggregatedParts.map((part) => [
-      String(part.id),
-      {
-        name: part.name,
-        active_connections: [...part.activeConnections],
-        parent: part.parent,
-        children: [...part.children],
-        transform: transformToData(part.transformation),
-        is_constrained: part.isConstrained,
-      },
-    ])
-  );
-
-  return {
-    aggregation_name: aggregation.name,
-    parts,
   };
 }

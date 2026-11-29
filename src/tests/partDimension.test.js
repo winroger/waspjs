@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { Part, AdvancedPart, Collider, Connection, Plane, Graph } from '../index.js';
+import { Part, Collider, Connection, Plane, Graph } from '../index.js';
 import { meshFromData } from '../core/transport/meshData.js';
 import corpus from './fixtures/gh-line-dimension-cases.json';
 import reference from './fixtures/gh-dimension-reference.json';
@@ -17,10 +17,10 @@ function create(spec, indexed = true, placed = false) {
     return m;
   };
   const body = new Collider(spec.colliders.map(mesh), spec.multiple ?? false);
+  // The GH AdvancedPart case measures the primary collider only, as a Part does.
   const args = [spec.id, mesh(spec.display), [], body, []];
-  if (spec.advanced) args.push(new Collider(spec.additional.map(mesh)), []);
   if (Object.hasOwn(spec, 'dim')) args.push(spec.dim);
-  return new (spec.advanced ? AdvancedPart : Part)(...args);
+  return new Part(...args);
 }
 function numeric(p, expected) {
   p.center.toArray().forEach((v, i) => expect(v).toBeCloseTo(expected.center[i], 6));
@@ -76,21 +76,15 @@ describe('GH automatic primary-collider Part dimension', () => {
     );
   });
   for (const dim of [0, 23]) {
-    for (const advanced of [false, true]) {
-      it(`preserves explicit ${dim}, advanced=${advanced}, through copy/transform and full/light`, () => {
-        const spec = {
-          ...corpus.dimension_cases.find((s) => s.id === (advanced ? 'advanced' : 'default')),
-          dim,
-        };
-        const p = create(spec),
-          t = p.transform(pose);
-        expect(p.copy().dim).toBe(dim);
-        expect(t.dim).toBe(dim);
-        const type = advanced ? AdvancedPart : Part;
-        expect(type.fromData(t.toData()).dim).toBe(dim);
-        expect(type.fromData(t.toData(false), p).dim).toBe(dim);
-      });
-    }
+    it(`preserves explicit ${dim} through copy/transform and full/light`, () => {
+      const spec = { ...corpus.dimension_cases.find((s) => s.id === 'default'), dim };
+      const p = create(spec),
+        t = p.transform(pose);
+      expect(p.copy().dim).toBe(dim);
+      expect(t.dim).toBe(dim);
+      expect(Part.fromData(t.toData()).dim).toBe(dim);
+      expect(Part.fromData(t.toData(false), p).dim).toBe(dim);
+    });
   }
   it('does not change caller matrices, vertices, indices or geometry bounds', () => {
     const display = meshFromData(corpus.graph.display),

@@ -1,61 +1,33 @@
 /**
- * WaspJS — explicit serialized import and compact-load preparation checks.
- * JS-specific diagnostics; reconstruction/state integrity remain on core readers/loaders.
+ * WaspJS — explicit serialized Full/Light import checks.
+ * JS-specific diagnostics; reconstruction/state integrity remain on core readers.
  */
 import { ModelError, isExpectedError } from '../contracts/results.js';
-import { Part, AdvancedPart } from '../core/part.js';
-import { Rule } from '../core/rule.js';
 import { Plane } from '../core/plane.js';
-import { assertScalarFieldGrid } from '../core/transport/fieldData.js';
-import { assertPositiveRigidTransform } from '../core/geometry/transforms.js';
 import { transformFromData } from '../core/transport/matrixData.js';
 import { validateRuleCreation } from './rules.js';
 import { assertPlaneDataRecord } from './geometry.js';
-import { validateCatalogCreation } from './catalogs.js';
-import { appendDiagnostics, hasErrors, issue, validateJson } from './common.js';
+import { hasErrors, issue, validateJson } from './common.js';
 
 const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-const partKeys = new Set([
-  'class_type',
-  'name',
-  'id',
-  'geometry',
-  'field',
-  'connections',
-  'active_connections',
-  'collider',
-  'transform',
-  'dim',
-  'parent',
-  'conn_on_parent',
-  'conn_to_parent',
-  'children',
-  'attributes',
-  'is_constrained',
-  'supports',
-  'sub_parts',
-  'adjacency_const',
-  'orientation_const',
-  'hierarchy_level',
-]);
+// GH records kept but not evaluated: scalar Fields, inventory and global constraints.
+const unsupportedKeys = ['field', 'catalog', 'global_constraints'];
 
 /** @internal Check the complete token before legacy readers can truncate it. Not for Part IDs. */
-function connectionIndex(value, allowString = true) {
+function connectionIndex(value) {
   const number =
-    typeof value === 'string' && allowString && /^[+-]?\d+$/.exec(value)?.[0] === value
-      ? Number(value)
-      : value;
+    typeof value === 'string' && /^[+-]?\d+$/.exec(value)?.[0] === value ? Number(value) : value;
   return Number.isSafeInteger(number) && number >= 0 ? number : NaN;
 }
 
-/** @internal Core Part readers accept integer strings; compact active slots remain numeric. */
-function activeConnections(raw, path, diagnostics, allowString = true) {
+/** @internal Core Part readers accept integer strings. */
+function activeConnections(raw, path, diagnostics) {
   if (!Array.isArray(raw)) {
     issue(diagnostics, 'invalid_connections', path, 'Expected active connection indices');
     return;
   }
   raw.forEach((value, i) => {
-    if (!Number.isSafeInteger(connectionIndex(value, allowString)))
+    if (!Number.isSafeInteger(connectionIndex(value)))
       issue(
         diagnostics,
         'invalid_connection_id',
@@ -77,7 +49,7 @@ function records(value, path, diagnostics, optional = false) {
   );
 }
 
-/** @internal Existing readers do not preserve unknown plain Part/Connection/Rule keys. */
+/** @internal Existing readers do not preserve unknown Connection/Collider/Rule/mesh keys. */
 function warnUnretained(raw, known, path, diagnostics) {
   for (const key of Object.keys(raw)) {
     if (!known.has(key))
@@ -191,8 +163,11 @@ function connections(raw, path, diagnostics) {
   });
 }
 
-/** @internal Retain empty simple colliders on legacy import; no authoring fallback policy. */
-function colliderData(raw, path, diagnostics) {
+/**
+ * @internal Retain empty simple colliders on legacy import; no authoring fallback policy.
+ * A kept additional collider skips the index range check: GH stores sentinel valid_connections.
+ */
+function colliderData(raw, path, diagnostics, kept = false) {
   if (!object(raw)) {
     issue(diagnostics, 'invalid_collider', path, 'Expected a Collider record');
     return;
@@ -219,7 +194,7 @@ function colliderData(raw, path, diagnostics) {
           at,
           'Expected a nonnegative safe integer collider geometry index'
         );
-      else if (Array.isArray(raw.geometry) && index >= raw.geometry.length)
+      else if (!kept && Array.isArray(raw.geometry) && index >= raw.geometry.length)
         issue(diagnostics, 'unknown_connection', at, 'Collider geometry index does not exist');
     });
   for (const key of ['multiple', 'check_all']) {
@@ -256,7 +231,10 @@ function nativeOmissions(attributes, path, diagnostics) {
   });
 }
 
-/** @internal Structural independent errors; actual reconstruction remains on Part.fromData. */
+/**
+ * @internal Structural independent errors; actual reconstruction remains on Part.fromData.
+ * Part keeps unknown keys, so only nested records warn about unretained metadata.
+ */
 function partData(raw, path, diagnostics, bases = null) {
   if (!named(raw, path, diagnostics)) return;
   if (!['Part', 'AdvancedPart'].includes(raw.class_type))
@@ -277,31 +255,9 @@ function partData(raw, path, diagnostics, bases = null) {
     );
   connections(raw.connections, `${path}.connections`, diagnostics);
   if (raw.collider != null) colliderData(raw.collider, `${path}.collider`, diagnostics);
-  if (raw.class_type === 'AdvancedPart' && raw.add_collider != null)
-    colliderData(raw.add_collider, `${path}.add_collider`, diagnostics);
-  for (const key of ['supports', 'sub_parts', 'adjacency_const', 'orientation_const']) {
-    if (raw[key] !== undefined && (!Array.isArray(raw[key]) || raw[key].length))
-      issue(
-        diagnostics,
-        'unsupported_constraint',
-        `${path}.${key}`,
-        'Only empty constraint/hierarchy collections are supported'
-      );
-  }
-  if (raw.hierarchy_level != null && raw.hierarchy_level !== 0)
-    issue(
-      diagnostics,
-      'unsupported_hierarchy',
-      `${path}.hierarchy_level`,
-      'Only hierarchy level zero is supported'
-    );
-  if (raw.class_type === 'Part' && raw.is_constrained)
-    issue(
-      diagnostics,
-      'unsupported_constraint',
-      `${path}.is_constrained`,
-      'Constrained plain Parts are unsupported'
-    );
+  // A kept additional collider is transformed when new Parts are placed from this record.
+  if (raw.add_collider != null)
+    colliderData(raw.add_collider, `${path}.add_collider`, diagnostics, true);
   if (raw.attributes != null && !Array.isArray(raw.attributes))
     issue(diagnostics, 'invalid_attributes', `${path}.attributes`, 'Expected an Attribute array');
   if (raw.children != null && !Array.isArray(raw.children))
@@ -329,208 +285,30 @@ function partData(raw, path, diagnostics, bases = null) {
   if (!Number.isFinite(parseFloat(raw.dim)))
     issue(diagnostics, 'invalid_extent', `${path}.dim`, 'Expected a finite serialized dimension');
   nativeOmissions(raw.attributes, `${path}.attributes`, diagnostics);
-  if (raw.class_type !== 'AdvancedPart') warnUnretained(raw, partKeys, path, diagnostics);
-}
-
-/** @internal Serialized Field contract, without creator naming/budget restrictions or mesh allocation. */
-function fieldData(raw, path, diagnostics) {
-  if (!object(raw)) {
-    issue(diagnostics, 'invalid_field', path, 'Expected a Field record');
-    return;
-  }
-  if (raw.name !== null && (typeof raw.name !== 'string' || !raw.name.length))
-    issue(diagnostics, 'invalid_name', `${path}.name`, 'Expected a nonempty name or null');
-  try {
-    if (!Array.isArray(raw.pts) || raw.pts.some((p) => !Array.isArray(p)))
-      throw new ModelError('Expected serialized XYZ points');
-    assertPlaneDataRecord(raw.plane, 'plane');
-    assertScalarFieldGrid(raw.pts, raw.count, raw.resolution, Plane.fromData(raw.plane));
-  } catch (error) {
-    if (!isExpectedError(error)) throw error;
-    issue(diagnostics, 'invalid_grid', path + (error.path ? '.' + error.path : ''), error.message);
-  }
-  if (
-    !Array.isArray(raw.values) ||
-    (raw.values.length &&
-      (raw.values.length !== raw.pts?.length || raw.values.some((v) => !Number.isFinite(v))))
-  )
-    issue(
-      diagnostics,
-      'invalid_scalar',
-      `${path}.values`,
-      'Expected empty samples or one finite scalar per point'
-    );
-  if (!Array.isArray(raw.boundaries))
-    issue(diagnostics, 'invalid_boundaries', `${path}.boundaries`, 'Expected boundary meshes');
-  else raw.boundaries.forEach((m, i) => meshData(m, `${path}.boundaries[${i}]`, diagnostics));
-}
-
-/** @internal Explicit compact inputs, also used by the existing throwing loader. */
-export function validateCompactLoadInputs(data, baseParts, rules, tolerance) {
-  const diagnostics = [];
-  if (!object(data) || !object(data.parts))
-    issue(
-      diagnostics,
-      'invalid_compact',
-      'data.parts',
-      'Compact load requires a keyed parts dictionary'
-    );
-  if (!Array.isArray(baseParts))
-    issue(diagnostics, 'invalid_parts', 'baseParts', 'Provide external runtime base Parts');
-  if (!Array.isArray(rules))
-    issue(diagnostics, 'invalid_rules', 'rules', 'Provide external runtime Rules');
-  if (!Number.isFinite(tolerance) || tolerance <= 0)
-    issue(diagnostics, 'invalid_tolerance', 'tolerance', 'Invalid compact load tolerance');
-  if (Array.isArray(baseParts)) {
-    const seen = new Set();
-    for (let i = 0; i < baseParts.length; i++) {
-      const part = baseParts[i];
-      if (
-        !(part instanceof Part) ||
-        typeof part.name !== 'string' ||
-        !part.name.length ||
-        seen.has(part.name)
-      )
-        issue(
-          diagnostics,
-          'invalid_base',
-          `baseParts[${i}]`,
-          'Expected uniquely named runtime base Parts'
-        );
-      if (
-        part instanceof AdvancedPart &&
-        object(data?.parts) &&
-        Object.values(data.parts).some((raw) => raw?.name === part.name)
-      )
-        issue(
-          diagnostics,
-          'unsupported_part',
-          `baseParts[${i}]`,
-          'AdvancedPart compact loading is not implemented; use full/light core data'
-        );
-      seen.add(part?.name);
-    }
-  }
-  if (object(data?.parts) && Array.isArray(baseParts))
-    Object.entries(data.parts).forEach(([id, raw]) => {
-      if (!baseParts.some((p) => p?.name === raw?.name))
-        issue(
-          diagnostics,
-          'missing_base',
-          `data.parts[${JSON.stringify(id)}].name`,
-          `Missing base part for ${raw?.name}`
-        );
-    });
-  if (Array.isArray(rules))
-    rules.forEach((rule, i) => {
-      if (!(rule instanceof Rule))
-        issue(diagnostics, 'invalid_rule', `rules[${i}]`, 'Expected a runtime Rule');
-      else
-        appendDiagnostics(
-          diagnostics,
-          validateRuleCreation({ ...rule, active: rule.active ?? true, parts: baseParts }),
-          `rules[${i}]`
-        );
-    });
-  return diagnostics;
 }
 
 /** @internal Choose no format implicitly; validate records before invoking a reconstructing reader. */
 export function validateAggregationImport(options) {
   const diagnostics = [],
     { format, data } = options;
-  if (!['core', 'compact'].includes(format))
+  if (format === 'compact') {
     issue(
       diagnostics,
-      'invalid_format',
+      'unsupported_format',
       'format',
-      'Choose core (Full/Light) or compact explicitly'
+      'Compact Save/Load data is not supported; export Full or Light data instead'
     );
+    return diagnostics;
+  }
+  if (format !== 'core')
+    issue(diagnostics, 'invalid_format', 'format', 'Choose core (Full/Light) explicitly');
   if (!object(data)) {
     issue(diagnostics, 'invalid_data', 'data', 'Expected a parsed aggregation object');
     return diagnostics;
   }
   validateJson(data, 'data', diagnostics);
   if (hasErrors(diagnostics)) return diagnostics;
-  if (format === 'compact') {
-    diagnostics.push(
-      ...validateCompactLoadInputs(
-        data,
-        options.baseParts,
-        options.rules,
-        options.tolerance ?? 0.002
-      )
-    );
-    if (options.seed != null && !Number.isFinite(options.seed))
-      issue(diagnostics, 'invalid_seed', 'seed', 'Expected a finite numeric seed or null');
-    if (data.object_type != null || typeof data.aggregation_name !== 'string')
-      issue(
-        diagnostics,
-        'format_mismatch',
-        'data',
-        'Expected compact aggregation_name/parts data without a core object_type'
-      );
-    for (const { raw, path } of records(data.parts, 'data.parts', diagnostics)) {
-      if (!named(raw, path, diagnostics)) continue;
-      if (raw.is_constrained)
-        issue(
-          diagnostics,
-          'unsupported_constraint',
-          `${path}.is_constrained`,
-          'Constrained compact parts are not implemented'
-        );
-      activeConnections(raw.active_connections, `${path}.active_connections`, diagnostics, false);
-      if (raw.children != null) {
-        if (!Array.isArray(raw.children))
-          issue(diagnostics, 'invalid_collection', `${path}.children`, 'Expected child Part IDs');
-        else
-          raw.children.forEach((child, i) => {
-            // Part references allow textual IDs and signed integer tokens, not Connection indices.
-            const id =
-              typeof child === 'string' && /^[+-]?\d+$/.test(child) ? Number(child) : child;
-            if (
-              !(
-                (typeof id === 'number' && Number.isSafeInteger(id)) ||
-                (typeof id === 'string' && id.length > 0)
-              )
-            )
-              issue(
-                diagnostics,
-                'invalid_part_id',
-                `${path}.children[${i}]`,
-                'Expected a safe integer or nonempty textual Part ID'
-              );
-          });
-      }
-      try {
-        if (!object(raw.transform)) throw new ModelError('Expected a transform record');
-        assertPositiveRigidTransform(transformFromData(raw.transform), 'Compact load');
-      } catch (error) {
-        if (!isExpectedError(error)) throw error;
-        issue(diagnostics, 'invalid_transform', `${path}.transform`, error.message);
-      }
-      warnUnretained(
-        raw,
-        new Set([
-          'name',
-          'transform',
-          'parent',
-          'children',
-          'active_connections',
-          'is_constrained',
-        ]),
-        path,
-        diagnostics
-      );
-    }
-    warnUnretained(data, new Set(['aggregation_name', 'parts']), 'data', diagnostics);
-    return diagnostics;
-  }
   if (format !== 'core') return diagnostics;
-  for (const key of ['baseParts', 'rules', 'seed', 'tolerance']) {
-    if (Object.hasOwn(options, key))
-      issue(diagnostics, 'unsupported_option', key, 'This option is only used by compact imports');
-  }
   if (
     data.aggregation_name !== undefined ||
     (data.object_type != null && data.object_type !== 'Aggregation')
@@ -580,90 +358,26 @@ export function validateAggregationImport(options) {
     true
   ))
     partData(raw, path, diagnostics, bases.filter(object));
-  const mode = Number(data.mode ?? 0),
-    fields = data.field ?? [];
   if (data.coll_check != null && typeof data.coll_check !== 'boolean')
     issue(diagnostics, 'invalid_flag', 'data.coll_check', 'Expected a boolean');
-  if (![0, 1].includes(mode))
-    issue(diagnostics, 'unsupported_mode', 'data.mode', 'Only modes 0 and 1 are implemented');
-  if (
-    data.global_constraints != null &&
-    (!Array.isArray(data.global_constraints) || data.global_constraints.length)
-  )
+  if (data.mode != null && Number(data.mode) !== 0)
     issue(
       diagnostics,
-      'unsupported_constraint',
-      'data.global_constraints',
-      'Global constraints are not implemented'
+      'feature_not_supported',
+      'data.mode',
+      'Placement and growth behave as mode 0; the stored mode is written back unchanged',
+      'warning'
     );
-  if (!Array.isArray(fields))
-    issue(diagnostics, 'invalid_fields', 'data.field', 'Expected serialized Fields');
-  else {
-    const names = new Set();
-    fields.forEach((f, i) => {
-      const at = `data.field[${i}]`;
-      fieldData(f, at, diagnostics);
-      if (typeof f?.name !== 'string' || !f.name.length || names.has(f.name))
-        issue(
-          diagnostics,
-          'invalid_field_name',
-          `${at}.name`,
-          'Aggregation Field names must be unique nonempty strings'
-        );
-      names.add(f?.name);
-    });
-    if (fields.length && mode !== 0)
-      issue(diagnostics, 'unsupported_field_mode', 'data.mode', 'Fields require mode 0');
-    if (fields.length && data.catalog != null)
+  for (const key of unsupportedKeys) {
+    const value = data[key];
+    if (value != null && (typeof value !== 'object' || Object.keys(value).length))
       issue(
         diagnostics,
-        'unsupported_field_catalog',
-        'data.catalog',
-        'Fields with inventory are not implemented'
+        'feature_not_supported',
+        `data.${key}`,
+        'This record is kept and written back unchanged, but not evaluated',
+        'warning'
       );
-    if (fields.length > 1)
-      baseRecords.forEach(({ raw, path }) => {
-        if (raw?.field != null && !names.has(raw.field))
-          issue(diagnostics, 'unknown_field', `${path}.field`, 'Unknown Field channel');
-      });
-  }
-  if (data.catalog != null) {
-    const c = data.catalog;
-    if (
-      !object(c) ||
-      !Array.isArray(c.parts) ||
-      !Array.isArray(c.amounts) ||
-      c.parts.length !== c.amounts.length
-    )
-      issue(
-        diagnostics,
-        'invalid_catalog',
-        'data.catalog',
-        'Expected matching inventory names and amounts'
-      );
-    else if (c.parts.length) {
-      appendDiagnostics(
-        diagnostics,
-        validateCatalogCreation(
-          c.parts.map((name) => ({ name })),
-          c.amounts,
-          c.is_limited,
-          c.is_adaptive
-        ),
-        'data.catalog'
-      );
-      c.parts.forEach((name, i) => {
-        if (refs.filter((p) => p.name === name).length !== 1)
-          issue(
-            diagnostics,
-            'unknown_part',
-            `data.catalog.parts[${i}]`,
-            'Unknown inventory Part name'
-          );
-      });
-    }
-    if (mode !== 0)
-      issue(diagnostics, 'unsupported_catalog_mode', 'data.mode', 'Inventory requires mode 0');
   }
   return diagnostics;
 }

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import process from 'node:process';
 import { Matrix4 } from 'three';
-import { Aggregation, Graph, Part, Rule, loadAggregation } from '../index.js';
+import { Aggregation, Graph, Part, Rule } from '../index.js';
 import corpus from './fixtures/gh-rules-cases.json';
 import reference from './fixtures/gh-aggregation-reference.json';
 const clone = (value) => globalThis.structuredClone(value);
@@ -259,7 +259,7 @@ describe('aggregation state and roundtrips', () => {
     expect(a.placePartAtConnection(70, 0, 'B', 1).value.id).toBe(71);
     invariants(a);
   });
-  it('retains object-property names as IDs through core and compact exports', () => {
+  it('retains object-property names as IDs through core exports', () => {
     const raw = fresh(1).toData();
     raw.aggregated_parts[0].id = '__proto__';
     raw.aggregated_parts = Object.fromEntries([['__proto__', raw.aggregated_parts[0]]]);
@@ -268,9 +268,6 @@ describe('aggregation state and roundtrips', () => {
     const a = Aggregation.fromData(raw);
     expect(Object.keys(a.toData().aggregated_parts)).toEqual(['__proto__']);
     expect(Aggregation.fromData(JSON.parse(JSON.stringify(a.toData()))).aggregatedParts[0].id).toBe(
-      '__proto__'
-    );
-    expect(loadAggregation(a.toFileData(), bases(), rules()).value.aggregatedParts[0].id).toBe(
       '__proto__'
     );
   });
@@ -310,23 +307,12 @@ describe('aggregation state and roundtrips', () => {
     invalid_active: (d) => {
       d.aggregated_parts[0].active_connections = [99];
     },
-    unsupported_mode: (d) => {
-      d.mode = 2;
-    },
-    unsupported_field: (d) => {
-      d.field = [{ name: 'field' }];
-    },
-    unsupported_constraints: (d) => {
-      d.global_constraints = [{ type: 'plane' }];
-    },
-    invalid_catalog: (d) => {
-      d.catalog = {};
-    },
     invalid_graph: (d) => {
       d.graph = [];
     },
-    invalid_constraint_shape: (d) => {
-      d.global_constraints = {};
+    compact_format: (d) => {
+      d.aggregation_name = d.name;
+      delete d.name;
     },
   };
   for (const [name, mutate] of Object.entries(invalid)) {
@@ -387,96 +373,6 @@ describe('aggregation state and roundtrips', () => {
     expect(a.randomFn()).not.toBe(loaded.randomFn());
   });
 });
-describe('compact Save/Load is a separate operation', () => {
-  it('sorts negative and sparse numeric IDs as the GH compact loader does', () => {
-    const raw = clone(reference.compact);
-    const ids = [10, -1, 70];
-    raw.parts = Object.fromEntries(
-      Object.entries(raw.parts).map(([id, p]) => [
-        ids[id],
-        {
-          ...p,
-          parent: p.parent === null ? null : ids[p.parent],
-          children: p.children.map((child) => ids[child]),
-        },
-      ])
-    );
-    const a = loadAggregation(raw, bases(), rules(), 42).value;
-    expect(a.aggregatedParts.map((p) => p.id)).toEqual([-1, 10, 70]);
-    expect(a.placePartAtConnection(70, 0, 'B', 1).value.id).toBe(71);
-    invariants(a);
-  });
-  it('matches the actual GH Save function and loads with external bases and rules', () => {
-    const a = fresh();
-    numeric(a.toFileData(), reference.compact);
-    const raw = clone(reference.compact);
-    const loaded = loadAggregation(raw, bases(), rules(), 42).value;
-    numeric(placementState(loaded.toData()), placementState(reference.full));
-    expect(raw).toEqual(reference.compact);
-    expect(loaded.placePartAtConnection(2, 0, 'B', 1).value !== null).toBe(true);
-    numeric(placementState(loaded.toData()), placementState(reference.continued));
-  });
-  it('matches actual GH compact-load geometry and hierarchy, while adding recovered connection IDs', () => {
-    const loaded = loadAggregation(reference.compact, bases(), rules(), 42).value;
-    for (const [i, gh] of reference.compact_loaded.entries()) {
-      const js = loaded.aggregatedParts[i].toData();
-      for (const key of [
-        'geometry',
-        'collider',
-        'transform',
-        'id',
-        'parent',
-        'children',
-        'active_connections',
-      ]) {
-        numeric(canonical(js[key]), canonical(gh[key]));
-      }
-      expect(gh.conn_on_parent).toBe(null);
-    }
-  });
-  it('rejects implicit compact import without bases and ambiguous connection reconstruction', () => {
-    expect(() => Aggregation.fromData(reference.compact)).toThrow(/loadAggregation/);
-    expect(loadAggregation(reference.compact, [], rules())).toEqual(
-      expect.objectContaining({
-        value: null,
-        diagnostics: expect.arrayContaining([expect.objectContaining({ severity: 'error' })]),
-      })
-    );
-    const parts = bases();
-    parts[0].connections.push(parts[0].connections[0].copy());
-    expect(loadAggregation(reference.compact, parts, rules())).toEqual(
-      expect.objectContaining({
-        value: null,
-        diagnostics: expect.arrayContaining([expect.objectContaining({ severity: 'error' })]),
-      })
-    );
-  });
-  it('rejects constrained, reflected or scaled compact transforms explicitly', () => {
-    const raw = clone(reference.compact);
-    raw.parts[0].transform.M00 = -1;
-    expect(loadAggregation(raw, bases(), rules())).toEqual(
-      expect.objectContaining({
-        value: null,
-        diagnostics: expect.arrayContaining([expect.objectContaining({ severity: 'error' })]),
-      })
-    );
-    raw.parts[0].transform.M00 = 2;
-    expect(loadAggregation(raw, bases(), rules())).toEqual(
-      expect.objectContaining({
-        value: null,
-        diagnostics: expect.arrayContaining([expect.objectContaining({ severity: 'error' })]),
-      })
-    );
-    raw.parts[0].transform.M00 = 1;
-    raw.parts[0].is_constrained = true;
-    expect(loadAggregation(raw, bases(), rules())).toEqual(
-      expect.objectContaining({
-        value: null,
-        diagnostics: expect.arrayContaining([expect.objectContaining({ severity: 'error' })]),
-      })
-    );
-  });
-});
 if (process.env.WASP_STATE_OUTPUT) {
   const a = fresh();
   const full = a.toData();
@@ -492,6 +388,6 @@ if (process.env.WASP_STATE_OUTPUT) {
   }
   writeFileSync(
     process.env.WASP_STATE_OUTPUT,
-    JSON.stringify({ full, light, continued, compact: a.toFileData() }, null, 2) + '\n'
+    JSON.stringify({ full, light, continued }, null, 2) + '\n'
   );
 }

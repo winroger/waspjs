@@ -1,27 +1,10 @@
 /** JS assembly edits retain the existing GH transport representation. */
 import { describe, expect, it } from 'vitest';
 import { Matrix4 } from 'three';
-import { Aggregation, loadAggregation } from '../index.js';
+import { Aggregation } from '../index.js';
 import { fixture, definition, translation, chain, state, roundtrip } from './helpers/editing.js';
 
 describe('staged topology primitives', () => {
-  it('retains the existing narrower compact transport for edited unconstrained forests', () => {
-    const edits = [
-      (a) => a.disconnectPart(1),
-      (a) => a.removePartOnly(1),
-      (a) => a.transformComponents([0, 2], translation(5)),
-      (a) => a.replaceParts(new Map([[1, 'B']])),
-    ];
-    for (const edit of edits) {
-      const a = chain(fixture());
-      expect(edit(a).value).not.toBeNull();
-      const loaded = loadAggregation(a.toFileData(), a.getBaseParts(), a.rules, 42);
-      expect(loaded.diagnostics).toEqual([]);
-      expect(loaded.value.getParts().map((p) => [p.id, p.parent, p.children])).toEqual(
-        a.getParts().map((p) => [p.id, p.parent, p.children])
-      );
-    }
-  });
   it('places multiple roots at cumulative poses with transformed bases and independent meshes', () => {
     const base = definition().transform(translation(10));
     const a = fixture({ parts: [base] });
@@ -45,20 +28,20 @@ describe('staged topology primitives', () => {
     expect(a.getParts()[1].activeConnections).toContain(0);
     roundtrip(a);
   });
-  it('removes only one junction and refunds only its stock; subtree removal retains its meaning', () => {
-    const a = chain(fixture({ stock: [5, 5] }));
+  it('removes only one junction; subtree removal retains its meaning', () => {
+    const a = chain(fixture());
     expect(a.removePartOnly(1).value.id).toBe(1);
     expect(a.getParts().map((p) => [p.id, p.parent])).toEqual([
       [0, null],
       [2, null],
     ]);
-    expect(a.catalog.dict.A).toBe(3);
     roundtrip(a);
     const b = chain(fixture());
     expect(b.removePartFromAggregation(1).value.map((p) => p.id)).toEqual([1, 2]);
   });
-  it('rejects invalid edits without changing queues, inventory, geometry or allocation', () => {
-    const a = chain(fixture({ stock: [3, 3] }));
+  it('rejects invalid edits without changing geometry or allocation', () => {
+    const a = chain(fixture());
+    a.collisionCheck = true;
     const before = state(a);
     expect(a.disconnectPart(0).value).toBeNull();
     expect(a.removePartOnly('missing').value).toBeNull();
@@ -86,7 +69,7 @@ describe('staged topology primitives', () => {
     expect(b.getComponentIds('tip')).toEqual([42, 'tip']);
     roundtrip(b);
   });
-  it('checks detached collisions atomically, safe ID exhaustion and supported mode gates', () => {
+  it('checks detached collisions atomically and safe ID exhaustion', () => {
     const a = fixture();
     a.placeFirstPart('A');
     a.collisionCheck = true;
@@ -98,8 +81,6 @@ describe('staged topology primitives', () => {
     const exhausted = state(a);
     expect(a.placeDetachedPart('A', translation(30)).diagnostics[0].code).toBe('id_exhausted');
     expect(state(a)).toEqual(exhausted);
-    a.mode = 2;
-    expect(a.disconnectPart(0).diagnostics[0].code).toBe('unsupported_mode');
   });
 });
 
@@ -136,11 +117,10 @@ describe('exact-selection runtime fragments', () => {
     expect(two[0].geo.geometry.attributes.position.getX(0)).not.toBe(100);
     roundtrip(a);
   });
-  it('rejects incompatible definitions, stock shortages and multi-insert ID exhaustion atomically', () => {
-    const a = chain(fixture({ stock: [3, 3] }));
+  it('rejects incompatible definitions, foreign fragments and multi-insert ID exhaustion atomically', () => {
+    const a = chain(fixture());
     const fragment = a.extractFragment([0, 1]).value;
     let before = state(a);
-    expect(a.insertFragment(fragment).value).toBeNull();
     expect(a.insertFragment({ parts: fragment.parts }).value).toBeNull();
     expect(state(a)).toEqual(before);
     const b = fixture({ parts: [definition('A', 3)] });
@@ -150,6 +130,19 @@ describe('exact-selection runtime fragments', () => {
     before = state(c);
     expect(c.insertFragment(fragment).diagnostics[0].code).toBe('id_exhausted');
     expect(state(c)).toEqual(before);
+  });
+  it('reports a placed Part without a base definition as a diagnostic', () => {
+    const data = chain(fixture()).toData();
+    data.parts = data.parts.filter((p) => p.name !== 'A');
+    const a = Aggregation.fromData(data);
+    const before = state(a);
+    expect(a.extractFragment([0, 1])).toEqual({
+      value: null,
+      diagnostics: [
+        expect.objectContaining({ severity: 'error', code: 'missing_base', path: 'partIds' }),
+      ],
+    });
+    expect(state(a)).toEqual(before);
   });
 });
 
@@ -164,26 +157,13 @@ describe('component movement and attachment', () => {
     expect(a.getParts()[0].connections[0].activeRules).toEqual([0]);
     roundtrip(a);
   });
-  it('joins through a nonroot member, reversing path edges and preserving stock/IDs', () => {
-    const a = chain(fixture({ stock: [6, 6] }));
+  it('joins through a nonroot member, reversing path edges and preserving IDs', () => {
+    const a = chain(fixture());
     const parent = a.placeDetachedPart('B', translation(20)).value;
-    const stock = a.catalog.toData(),
-      nextId = a._nextId;
-    const choice = a
-      .getComponentAttachments(0)
-      .find(
-        (o) => o.sourcePartId === 2 && o.sourceConnectionId === 1 && o.parentPartId === parent.id
-      );
-    expect(choice).toBeDefined();
-    const result = a.attachComponent(
-      choice.sourcePartId,
-      choice.sourceConnectionId,
-      choice.parentPartId,
-      choice.parentConnectionId
-    );
+    const nextId = a._nextId;
+    const result = a.attachComponent(2, 1, parent.id, 0);
     expect(result.diagnostics).toEqual([]);
     expect(a.getParts().map((p) => p.parent)).toEqual([1, 2, parent.id, null]);
-    expect(a.catalog.toData()).toEqual(stock);
     expect(a._nextId).toBe(nextId);
     roundtrip(a);
   });

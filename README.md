@@ -57,15 +57,15 @@ for (const part of assembly.getParts()) viewer.addEntity(part);
 
 ## Grow and edit
 
-| Task                          | API                                                        |
-| ----------------------------- | ---------------------------------------------------------- |
-| Placed Parts / definitions    | `getParts()`, `getBaseParts()`                             |
-| Open connections              | `getOpenConnections()`                                     |
-| Valid placements for a type   | `getValidPlacementsForPart(name)`                          |
-| Seed / attach a Part          | `placeFirstPart(name)`, `placePartAtConnection(...)`       |
-| Remove a Part and descendants | `removePartFromAggregation(id)`                            |
-| Random growth                 | `aggregateRandom(count)`                                   |
-| Detach, move, replace         | `disconnectPart`, `transformComponents`, `replaceParts`, … |
+| Task                          | API                                                           |
+| ----------------------------- | ------------------------------------------------------------- |
+| Placed Parts / definitions    | `getParts()`, `getBaseParts()`                                |
+| Open connections              | `getOpenConnections()`                                        |
+| Valid placements for a type   | `getValidPlacementsForPart(name)`                             |
+| Seed / attach a Part          | `placeFirstPart(name)`, `placePartAtConnection(...)`          |
+| Remove a Part and descendants | `removePartFromAggregation(id)`                               |
+| Random growth                 | `aggregateRandom(count)`                                      |
+| Detach, move, attach          | `disconnectPart`, `transformComponents`, `attachComponent`, … |
 
 ```js
 const [option] = assembly.getValidPlacementsForPart(assembly.getBaseParts()[0].name);
@@ -80,7 +80,7 @@ if (option) {
 }
 ```
 
-Rules, collisions and inventory can limit placement, so always check the result.
+Rules and collisions can limit placement, so always check the result.
 The renderer is not updated automatically.
 
 ## Save
@@ -90,23 +90,18 @@ const full = assembly.toData(); // includes placed geometry
 const light = assembly.toData(false); // rebuilt from base Parts on load
 ```
 
-Compact Grasshopper Save/Load files need the base Parts and rules supplied
-separately: `importAggregation({ format: 'compact', data, baseParts, rules })`.
-
-## Authoring datasets
-
-`createPart`, `createConnectionsFromPlanes`, `createCollider`, `createRule`,
-`generateRules`, `createAttribute`, `createField` and related functions build
-checked definitions. Run `preflightDataset` before exporting a dataset.
+Both are the Grasshopper `Serialize Object` / `Deserialize Object` format. Compact
+Grasshopper Save/Load files are not supported.
 
 ## Supported scope
 
-The supported subset of GH-Wasp **0.7.003**: Mode 0 placement and growth, directed
-rules, Parts, connections, colliders, graph state, Attributes and SmartAttributes,
-PartCatalog inventory, scalar Fields, and AdvancedParts with additional colliders
-(Mode 1). Constraints, tensor Fields, graph grammars, Part hierarchies and DisCo
-are not supported. Units are model units without scaling; collision tests check
-mesh surfaces, not solid containment.
+WaspJS works with existing datasets; it does not author them. It supports the GH-Wasp
+**0.7.003** subset of Mode 0 placement and growth, directed rules, Parts, connections,
+colliders, graph state and Attributes, plus `generateRules`. Scalar Fields, PartCatalog
+inventory, global constraints, the stored mode, AdvancedParts and SmartAttributes are
+kept and written back unchanged, but not evaluated; placement always behaves as Mode 0.
+Graph grammars and DisCo are not supported. Units are model units without scaling;
+collision tests check mesh surfaces, not solid containment.
 
 ## Development
 

@@ -1,4 +1,4 @@
-/** WaspJS — internal result vocabulary shared by model actions and checked workflows. */
+/** WaspJS — result vocabulary shared by model actions and checked workflows. */
 
 const expectedErrors = new WeakSet();
 
@@ -12,8 +12,16 @@ export function failure(code, message, path = '') {
   return { value: null, diagnostics: [{ severity: 'error', code, path, message }] };
 }
 
-/** A known model/transport guard, distinct from an unexpected programming error. @internal */
+/**
+ * A known model/transport guard, distinct from an unexpected programming error.
+ * Thrown by constructors and unchecked readers for invalid prepared input.
+ */
 export class ModelError extends Error {
+  /**
+   * @param {string} message Human-readable explanation
+   * @param {string} [code='invalid_model'] Machine-readable diagnostic code
+   * @param {string} [path=''] Input-relative location; empty for the value as a whole
+   */
   constructor(message, code = 'invalid_model', path = '') {
     super(message);
     this.name = 'ModelError';

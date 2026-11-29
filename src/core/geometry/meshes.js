@@ -1,29 +1,6 @@
-/** WaspJS — Mesh ownership, centroids and oriented bounds; JS Rhino host adapters. */
+/** WaspJS — Mesh ownership and centroids; JS Rhino host adapters. */
 import * as THREE from 'three';
 
-/**
- * Oriented vertex bounds for prepared meshes, including local placement only.
- * JS host-API adapter: Rhino Box(plane, geometry) in Field.from_boundaries.
- * Open/degenerate triangles are valid bounds; this performs no containment test.
- * @internal Returns frame-coordinate bounds without changing meshes or frame.
- */
-export function fieldBoundaryBounds(boundaries, plane) {
-  const bounds = new THREE.Box3();
-  const point = new THREE.Vector3(),
-    local = new THREE.Vector3();
-  for (const mesh of boundaries) {
-    const position = mesh.geometry.getAttribute('position');
-    const matrix = mesh.matrixAutoUpdate
-      ? new THREE.Matrix4().compose(mesh.position, mesh.quaternion, mesh.scale)
-      : mesh.matrix;
-    for (let i = 0; i < position.count; i++) {
-      point.fromBufferAttribute(position, i).applyMatrix4(matrix).sub(plane.origin);
-      local.set(point.dot(plane.xAxis), point.dot(plane.yAxis), point.dot(plane.zAxis));
-      bounds.expandByPoint(local);
-    }
-  }
-  return bounds;
-}
 /**
  * Copy a core mesh with independent geometry buffers, preserving local placement.
  * JS host-API adapter: Rhino Mesh.Duplicate used by src/wasp/core/parts.py and

@@ -2,7 +2,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as W from '../index.js';
 import corpus from './fixtures/gh-rules-cases.json';
-import fieldReference from './fixtures/gh-field-reference.json';
 
 const clone = (value) => globalThis.structuredClone(value);
 function assembly() {
@@ -15,41 +14,24 @@ function assembly() {
 }
 
 describe('public workflow result policy', () => {
-  it.each([
-    'createPart',
-    'createConnectionsFromPlanes',
-    'createCollider',
-    'createRule',
-    'parseRule',
-    'createAttribute',
-    'createSmartAttribute',
-    'createAdvancedPart',
-    'getAttributeValuesByName',
-    'filterPartsByName',
-    'createFieldGrid',
-    'createField',
-    'orientField',
-    'preflightDataset',
-    'importAggregation',
-    'generateRules',
-    'createPartCatalog',
-    'getValidSmartAttributes',
-    'loadAggregation',
-  ])('%s reports expected input failure as null plus diagnostics', (name) => {
-    const operation = Object.fromEntries(Object.entries(W))[name];
-    const result = operation();
-    expect(result.value).toBeNull();
-    expect(result.diagnostics).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          severity: 'error',
-          code: expect.any(String),
-          path: expect.any(String),
-          message: expect.any(String),
-        }),
-      ])
-    );
-  });
+  it.each(['importAggregation', 'generateRules'])(
+    '%s reports expected input failure as null plus diagnostics',
+    (name) => {
+      const operation = Object.fromEntries(Object.entries(W))[name];
+      const result = operation();
+      expect(result.value).toBeNull();
+      expect(result.diagnostics).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            severity: 'error',
+            code: expect.any(String),
+            path: expect.any(String),
+            message: expect.any(String),
+          }),
+        ])
+      );
+    }
+  );
 
   it('returns registered Parts and actual removed Parts without success/part/error aliases', () => {
     const a = assembly();
@@ -94,42 +76,6 @@ describe('public workflow result policy', () => {
       value: null,
       diagnostics: [{ code: 'invalid_count' }],
     });
-    a.mode = 3;
-    expect(a.aggregateRandom(1)).toMatchObject({
-      value: null,
-      diagnostics: [{ severity: 'error', code: 'unsupported_mode' }],
-    });
-  });
-
-  it('reports partial Field progress without losing the successfully registered prefix', () => {
-    const a = new W.Aggregation(
-      'field',
-      [W.Part.fromData(clone(fieldReference.growth.base))],
-      fieldReference.growth.rules.map(W.Rule.fromData),
-      42,
-      0,
-      null,
-      [W.Field.fromData(clone(fieldReference.growth.field))]
-    );
-    const result = a.aggregateField(20);
-    expect(result.value).toMatchObject({
-      requested: 20,
-      added: 6,
-      completed: false,
-      reason: 'no_valid_placement',
-    });
-    expect(a.getParts()).toHaveLength(6);
-    expect(W.Aggregation.fromData(a.toData(false)).getParts()).toHaveLength(6);
-    expect(assembly().aggregateField(1)).toMatchObject({
-      value: null,
-      diagnostics: [{ code: 'missing_field' }],
-    });
-    const bug = Object.assign(new Error('host transform failed'), { code: 'HOST_BUG' });
-    vi.spyOn(a.parts[fieldReference.growth.base.name], 'transform').mockImplementation(() => {
-      throw bug;
-    });
-    a.removePartFromAggregation(a.getParts()[0].id);
-    expect(() => a.aggregateField(1)).toThrow(bug);
   });
 
   it('returns target-adjustment progress and invokes the viewer after each successful model edit', async () => {
@@ -155,36 +101,6 @@ describe('public workflow result policy', () => {
     });
   });
 
-  it('counts a registered Field seed when a later queue guard stops the batch', () => {
-    const field = W.Field.fromData(clone(fieldReference.growth.field));
-    const second = field.copy();
-    second.name = 'other';
-    const a = new W.Aggregation(
-      'guarded',
-      corpus.parts.map((part) => W.Part.fromData(clone(part))),
-      corpus.rules.map(W.Rule.fromData),
-      42,
-      0,
-      null,
-      [field, second]
-    );
-    // A direct live edit bypasses construction checks; the queue retains its model guard.
-    a.parts.B.field = 'missing';
-    a.randomFn = () => 0;
-    expect(a.aggregateField(2)).toMatchObject({
-      value: { requested: 2, added: 1, completed: false, reason: 'invalid_model' },
-      diagnostics: [{ severity: 'warning', code: 'invalid_model' }],
-    });
-    expect(a.getParts().map((part) => part.name)).toEqual(['A']);
-    expect(a.graph.getNodes()).toEqual([0]);
-    expect(a._fieldQueueDirty).toBe(true);
-    a.removePartFromAggregation(0);
-    expect(a.aggregateField(1)).toMatchObject({
-      value: { requested: 1, added: 1, completed: true, reason: null },
-      diagnostics: [{ severity: 'warning', code: 'invalid_model' }],
-    });
-  });
-
   it('propagates unexpected implementation errors instead of diagnosing user input', async () => {
     const a = assembly();
     const bug = Object.assign(new Error('unexpected implementation failure'), { code: 'HOST_BUG' });
@@ -200,18 +116,6 @@ describe('public workflow result policy', () => {
     } finally {
       reader.mockRestore();
     }
-    const part = assembly().getBaseParts()[0];
-    vi.spyOn(part.geo, 'clone').mockImplementation(() => {
-      throw bug;
-    });
-    expect(() =>
-      W.createPart({
-        name: 'Bug',
-        geometry: part.geo,
-        collider: part.collider,
-        connections: part.connections,
-      })
-    ).toThrow(bug);
     const host = assembly();
     host.placeFirstPart('A');
     await expect(
@@ -227,7 +131,9 @@ describe('public workflow result policy', () => {
     const a = assembly();
     expect(a.getParts()).toBe(a.aggregatedParts);
     expect(W.Aggregation.fromData(a.toData())).toBeInstanceOf(W.Aggregation);
-    expect(() => W.Aggregation.fromData({ mode: 3 })).toThrow(/modes/);
+    expect(() => W.Aggregation.fromData({ aggregation_name: 'compact', parts: {} })).toThrow(
+      /Compact/
+    );
     expect(a.graph.countEdges()).toBe(0);
   });
 
@@ -239,28 +145,6 @@ describe('public workflow result policy', () => {
     expect(W.importAggregation({ format: 'core', data: full })).toMatchObject({
       value: null,
       diagnostics: expect.arrayContaining([expect.objectContaining({ code: 'invalid_transform' })]),
-    });
-    for (const transform of [undefined, null, 1, 'invalid']) {
-      const compact = a.toFileData();
-      if (transform === undefined) delete compact.parts[0].transform;
-      else compact.parts[0].transform = transform;
-      expect(W.loadAggregation(compact, a.getBaseParts(), a.rules)).toMatchObject({
-        value: null,
-        diagnostics: expect.arrayContaining([
-          expect.objectContaining({ code: 'invalid_transform' }),
-        ]),
-      });
-    }
-  });
-
-  it('diagnoses malformed serialized Field points at the checked boundary', () => {
-    const data = assembly().toData();
-    const field = clone(fieldReference.growth.field);
-    field.pts = ['invalid'];
-    data.field = [field];
-    expect(W.importAggregation({ format: 'core', data })).toMatchObject({
-      value: null,
-      diagnostics: expect.arrayContaining([expect.objectContaining({ code: 'invalid_grid' })]),
     });
   });
 
@@ -277,69 +161,6 @@ describe('public workflow result policy', () => {
         diagnostics: expect.arrayContaining([expect.objectContaining({ code: 'invalid_plane' })]),
       });
       expect(connectionData).toEqual(before);
-
-      const fieldData = a.toData();
-      const field = clone(fieldReference.growth.field);
-      if (frame === undefined) delete field.plane;
-      else field.plane = frame;
-      fieldData.field = [field];
-      expect(W.importAggregation({ format: 'core', data: fieldData })).toMatchObject({
-        value: null,
-        diagnostics: expect.arrayContaining([
-          expect.objectContaining({ code: 'invalid_grid', path: 'data.field[0].plane' }),
-        ]),
-      });
-
-      const value = { type: 'Plane', valid: true };
-      if (frame !== undefined) value.value = frame;
-      expect(
-        W.createAttribute({ name: 'frame', values: [value], transformable: true })
-      ).toMatchObject({
-        value: null,
-        diagnostics: expect.arrayContaining([expect.objectContaining({ code: 'invalid_plane' })]),
-      });
-      const base = a.getBaseParts()[0];
-      expect(
-        W.createPart({
-          name: base.name,
-          geometry: base.geo,
-          collider: base.collider,
-          connections: base.connections,
-          attributes: [
-            { class_type: 'Attribute', name: 'frame', values: [value], transformable: true },
-          ],
-        })
-      ).toMatchObject({
-        value: null,
-        diagnostics: expect.arrayContaining([
-          expect.objectContaining({ code: 'invalid_attribute' }),
-        ]),
-      });
-      const connection = { id: 0, part: base.name, type: '' };
-      if (frame !== undefined) connection.plane = frame;
-      expect(
-        W.createPart({
-          name: base.name,
-          geometry: base.geo,
-          collider: base.collider,
-          connections: base.connections,
-          attributes: [
-            {
-              class_type: 'SmartAttribute',
-              name: 'frame',
-              values: ['static'],
-              transformable: false,
-              connections: [connection],
-              conn_mask: [0],
-            },
-          ],
-        })
-      ).toMatchObject({
-        value: null,
-        diagnostics: expect.arrayContaining([
-          expect.objectContaining({ code: 'invalid_attribute' }),
-        ]),
-      });
     }
   );
 });

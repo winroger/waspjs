@@ -121,30 +121,4 @@ describe('checked numeric reference tokens', () => {
         .connectionA
     ).toBe(0);
   });
-  it('rejects malformed compact slots without altering external definitions', () => {
-    const data = clone(reference.compact),
-      bases = reference.full.parts.map(Part.fromData);
-    const before = bases.map((p) => p.toData()),
-      ruleList = reference.full.rules.map(Rule.fromData);
-    const firstId = Object.keys(data.parts)[0];
-    data.parts[firstId].active_connections = ['0-invalid'];
-    const result = importAggregation({
-      format: 'compact',
-      data,
-      baseParts: bases,
-      rules: ruleList,
-    });
-    expect(result.value).toBeNull();
-    expect(result.diagnostics).toContainEqual(
-      expect.objectContaining({
-        code: 'invalid_connection_id',
-        path: `data.parts[${JSON.stringify(firstId)}].active_connections[0]`,
-      })
-    );
-    expect(bases.map((p) => p.toData())).toEqual(before);
-    data.parts[firstId].active_connections = ['0'];
-    expect(
-      importAggregation({ format: 'compact', data, baseParts: bases, rules: ruleList }).value
-    ).toBeNull();
-  });
 });

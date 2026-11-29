@@ -2,12 +2,7 @@
  * WaspJS — aggregation growth, graph state and reconstruction.
  * Upstream module: src/wasp/core/aggregation.py; intentional differences documented below.
  */
-import { supportedMode } from './aggregationMode.js';
-import {
-  readAggregation,
-  writeAggregation,
-  writeCompactAggregation,
-} from './transport/aggregationModel.js';
+import { readAggregation, writeAggregation } from './transport/aggregationModel.js';
 import { collectOpenConnections, collectValidPlacements } from './aggregationQueries.js';
 import {
   branchIds,
@@ -16,16 +11,12 @@ import {
   placeDetached,
   removeOnly,
   moveComponents,
-  componentAttachments,
   attachComponent,
   extractFragment,
   insertFragment,
-  jointOrientations,
-  orientJoint,
 } from './aggregationEditing.js';
-import { replacementPreview, replaceParts } from './aggregationReplacement.js';
 import { collisionReport } from './aggregationCollisions.js';
-import { placementCollider } from './geometry/placementCollision.js';
+import { placementBlocked } from './geometry/placementCollision.js';
 import {
   ModelError,
   isExpectedError,
@@ -36,13 +27,7 @@ import {
 
 import { planeToPlane } from './geometry/transforms.js';
 import { distanceToMesh } from './geometry/collision.js';
-import { Collider } from './collider.js';
-import { AdvancedPart } from './part.js';
-import { PartCatalog } from './partCatalog.js';
 import { Graph } from './graph.js';
-import { Field } from './field.js';
-import * as THREE from 'three';
-import { Plane } from './plane.js';
 
 /**
  * Manages procedural aggregation of parts using connection rules and collision checks.
@@ -53,12 +38,11 @@ export class Aggregation {
    * @param {Part[]} parts
    * @param {Rule[]} rules
    * @param {number|null} [randomSeed=null]
-   * @param {0|1} [mode=0] Added after the existing seed argument.
-   * @param {PartCatalog|null} [catalog=null] Remaining inventory; Mode 0 only, copied on input
-   * @param {Field[]} [fields=[]] Independent scalar Fields; Mode 0 without inventory
+   * @param {unknown} [mode=0] Stored GH mode, written back unchanged.
+   *   Compatibility limitation: placement and growth always behave as mode 0.
    */
   // Construction and state
-  constructor(name, parts, rules, randomSeed = null, mode = 0, catalog = null, fields = []) {
+  constructor(name, parts, rules, randomSeed = null, mode = 0) {
     this.name = name;
 
     this.parts = {};
@@ -69,22 +53,11 @@ export class Aggregation {
     this.rules = rules;
     this.aggregatedParts = [];
     this.graph = new Graph();
-    this.mode = supportedMode(mode);
-    if (catalog !== null && !(catalog instanceof PartCatalog))
-      throw new ModelError('Expected a PartCatalog inventory');
-    this.catalog = catalog === null ? null : catalog.copy();
-    this._configureFields(fields);
-    this._getCatalog();
+    this.mode = mode;
     this.collisionCheck = true;
     this.removedParts = [];
+    /** @internal Unknown record keys, including field and catalog, written back unchanged. */
     this._extraData = {};
-
-    // Derived Field queue, reconstructed from live slots rather than serialized.
-    this.aggregationQueue = [];
-    this.queueValues = [];
-    this.queueCount = 0;
-    this._fieldQueueDirty = true;
-    this._fieldRevisions = [];
 
     // random seed
     this.randomSeed = randomSeed === null ? Date.now() : randomSeed;
@@ -99,9 +72,9 @@ export class Aggregation {
 
   /**
    * Reconstruct Full/Light core data, validate placed state and restore the graph.
-   * Supports Mode 0 and the additional-collider subset of Mode 1; catalogs require Mode 0.
-   * Compact data needs loadAggregation() with external bases/rules. The random cursor
-   * is not restored. Scalar Fields require Mode 0 without catalog; global constraints throw.
+   * The random cursor is not restored. Compatibility limitation: field, catalog,
+   * global_constraints and mode are kept and written back unchanged, but not
+   * evaluated; compact Save/Load data is rejected.
    * @param {import('../types/index.js').AggregationData} data
    * @returns {Aggregation}
    * @throws {Error} Payload or placed state is invalid or outside the supported subset
@@ -112,25 +85,14 @@ export class Aggregation {
   }
 
   /**
-   * Serialize Full/Light core state with current catalog amounts and graph.
+   * Serialize Full/Light core state and graph.
    * Light omits per-instance display geometry and primary colliders; matching bases
-   * remain embedded. Already placed attributes/additional colliders are retained.
+   * remain embedded. Already placed attributes and kept Part records are retained.
    * @param {boolean} [includeAggrGeo=true]
    * @returns {import('../types/index.js').AggregationData}
    */
   toData(includeAggrGeo = true) {
     return writeAggregation(this, includeAggrGeo);
-  }
-
-  /**
-   * Serialize compact placed state requiring external base Parts and rules.
-   * No graph, instance attributes, inventory or random cursor is carried in this format.
-   * The compact loader accepts only unconstrained plain Parts with positive rigid transforms.
-   * @returns {import('../types/index.js').AggregationFileData}
-   * @throws {Error} An attached inventory catalog would be lost
-   */
-  toFileData() {
-    return writeCompactAggregation(this);
   }
 
   /**
@@ -143,8 +105,8 @@ export class Aggregation {
   }
 
   /**
-   * Return reusable base definitions in object-value order, distinct from placed Parts
-   * and PartCatalog inventory. The array is new; its Part objects are live references.
+   * Return reusable base definitions in object-value order, distinct from placed Parts.
+   * The array is new; its Part objects are live references.
    * JS-specific query: GH components read aggregation.parts.values() directly.
    * @returns {Part[]}
    */
@@ -170,7 +132,7 @@ export class Aggregation {
 
   /** Place an independent root at a cumulative positive-rigid pose; null retains the base pose.
    * @param {string} partName Existing definition name
-   * @param {THREE.Matrix4|null} [transform=null]
+   * @param {import('three').Matrix4|null} [transform=null]
    * @returns {import('../types/index.js').WorkflowResult<Part>} Registered instance or diagnostics
    */
   placeDetachedPart(partName, transform = null) {
@@ -195,19 +157,11 @@ export class Aggregation {
 
   /** Apply delta × previous once to the union of selected whole components.
    * @param {Array<number|string>} partIds Nonempty selection; duplicates are ignored
-   * @param {THREE.Matrix4} delta Positive-rigid world delta
+   * @param {import('three').Matrix4} delta Positive-rigid world delta
    * @returns {import('../types/index.js').WorkflowResult<Part[]>} Moved Parts or diagnostics
    */
   transformComponents(partIds, delta) {
     return moveComponents(this, partIds, delta);
-  }
-
-  /** Frame/rule-only attachment choices for any member of this component; no collision guarantee.
-   * @param {number|string} partId
-   * @returns {object[]} Independent transform choices; unknown ID gives []
-   */
-  getComponentAttachments(partId) {
-    return componentAttachments(this, partId);
   }
 
   /** Join existing components through explicit connection IDs, validating rerooting and geometry.
@@ -238,50 +192,11 @@ export class Aggregation {
   /** Insert an extracted runtime fragment using matching existing definitions and fresh IDs.
    * Returns { parts, idMap }; refreshes rule tables from current rules, not a runtime checkpoint.
    * @param {import('../types/index.js').AssemblyFragment} fragment Owned value from extractFragment
-   * @param {THREE.Matrix4} [delta] Positive-rigid world offset; defaults to identity
+   * @param {import('three').Matrix4} [delta] Positive-rigid world offset; defaults to identity
    * @returns {import('../types/index.js').WorkflowResult<{parts:Part[],idMap:Map<number|string,number>}>}
    */
   insertFragment(fragment, delta) {
     return insertFragment(this, fragment, delta);
-  }
-
-  /** Frame/rule-only choices from explicit authored connection-ID arrays; defaults retain the current pair.
-   * @param {number|string} partId Connected branch root
-   * @param {{parentConnectionIds?:number[],childConnectionIds?:number[]}} [options={}]
-   * @returns {object[]} Choices with world deltas; no collision guarantee
-   */
-  getJointOrientations(partId, options = {}) {
-    return jointOrientations(this, partId, options);
-  }
-
-  /** Reorient a descendant branch at explicit authored parent/child connections.
-   * @param {number|string} partId Connected branch root
-   * @param {number} parentConnectionId
-   * @param {number} childConnectionId
-   * @returns {import('../types/index.js').WorkflowResult<Part>} Reoriented root or diagnostics
-   */
-  orientJoint(partId, parentConnectionId, childConnectionId) {
-    return orientJoint(this, partId, parentConnectionId, childConnectionId);
-  }
-
-  /** Evaluate final replacement frames/stock without copying meshes. geometryChecked is always false.
-   * @param {Map<number|string,string>} replacements Placed IDs to existing definition names
-   * @param {import('../types/index.js').ReplacementOptions} [options={}]
-   * @returns {import('../types/index.js').WorkflowResult<object>} Independent poses/frames or diagnostics
-   */
-  getReplacementPlan(replacements, options = {}) {
-    return replacementPreview(this, replacements, options);
-  }
-
-  /** Atomically replace IDs with existing definition names and reflow affected components.
-   * options: connectionMappings/rootAnchors Maps, fixedContacts, tolerances, allowTypeChange,
-   * attributes ('instance' by default, or explicitly 'definition'). No library exchange.
-   * @param {Map<number|string,string>} replacements Placed IDs to existing definition names
-   * @param {import('../types/index.js').ReplacementOptions} [options={}]
-   * @returns {import('../types/index.js').WorkflowResult<{parts:Part[],replacedIds:Array<number|string>,movedIds:Array<number|string>}>}
-   */
-  replaceParts(replacements, options = {}) {
-    return replaceParts(this, replacements, options);
   }
 
   /** Read-only pairwise collider blockage, independent of the primary enforcement flag.
@@ -347,42 +262,15 @@ export class Aggregation {
   }
 
   /**
-   * JS-specific invariant: an attached catalog always governs placement, including
-   * manual calls and previews. GH's random method uses a separate use_catalog flag.
-   * Catalog state is remaining inventory; importing placed parts does not debit it again.
-   * @internal
-   * @returns {PartCatalog|null}
+   * Commit one prepared candidate. Owns registration, IDs, parenting, graph and
+   * occupancy for all placement strategies. @internal
    */
-  // Inventory and shared registration
-  _getCatalog() {
-    if (this.catalog == null) return null;
-    if (this.getFields().length)
-      throw new ModelError('Field growth with inventory catalog is not implemented');
-    if (!(this.catalog instanceof PartCatalog))
-      throw new ModelError('Expected a PartCatalog inventory');
-    if (this.mode !== 0)
-      throw new ModelError('Inventory catalog is not implemented outside aggregation mode 0');
-    if (this.catalog.parts.some((name) => !Object.hasOwn(this.parts, name)))
-      throw new ModelError('Unknown inventory Part name');
-    return this.catalog;
-  }
-
-  /** JS-specific nonmutating inventory gate shared by previews and placements. @internal */
-  _catalogAllows(name) {
-    return this._getCatalog()?.canConsume(name) ?? true;
-  }
-
-  /**
-   * Commit one prepared candidate. Owns registration, IDs, stock, parenting, graph,
-   * occupancy and queue invalidation for all placement strategies. @internal
-   */
+  // Shared registration
   _registerPart(part, parent = null, connectionId = null, childConnectionId = null) {
     if (!this._canAllocateId()) throw new ModelError('Part ID range exhausted', 'id_exhausted');
-    const catalog = this._getCatalog();
     part.resetPart(this.rules);
     if (parent)
       part.activeConnections = part.activeConnections.filter((id) => id !== childConnectionId);
-    catalog?.update(part.name, -1);
     part.id = this._nextId++;
     if (parent) {
       parent.children.push(part.id);
@@ -394,13 +282,12 @@ export class Aggregation {
     this.aggregatedParts.push(part);
     this.graph.addNode(part.id);
     if (parent) this.graph.addEdge(parent.id, part.id, connectionId, childConnectionId);
-    this._fieldQueueDirty = true;
     return part;
   }
 
   /**
    * JS-specific runtime guard: Python integers do not have JS's safe-integer limit.
-   * Stop before draws, queue edits or registration rather than reusing/renumbering IDs.
+   * Stop before draws or registration rather than reusing/renumbering IDs.
    * This is an allocation invariant, not authoring validation. @internal
    * @returns {boolean}
    */
@@ -409,21 +296,14 @@ export class Aggregation {
   }
 
   /**
-   * Try to add num Parts; an attached inventory catalog always governs placement.
-   * GH counterpart: aggregate_rnd(num, use_catalog=True) when a catalog is present.
+   * Try to add num Parts.
+   * GH counterpart: aggregate_rnd(num, use_catalog=False), always as mode 0.
    * @param {number} num Number to add, not a target total
    * @returns {import('../types/index.js').WorkflowResult<import('../types/index.js').GrowthProgress>} Progress and optional stop warning
    */
   aggregateRandom(num) {
     if (!Number.isSafeInteger(num) || num < 0)
       return failure('invalid_count', 'Growth count must be a nonnegative safe integer', 'count');
-    try {
-      supportedMode(this.mode);
-      this._getCatalog();
-    } catch (error) {
-      if (!isExpectedError(error)) throw error;
-      return failure(error.code, error.message, error.path ?? '');
-    }
     let added = 0;
     while (added < num) {
       const result = this.addPartToAggregation();
@@ -438,219 +318,6 @@ export class Aggregation {
       added++;
     }
     return growthResult(num, added);
-  }
-
-  /** Configure independent scalar Fields without changing reusable Part metadata. @internal */
-  // Scalar Fields and derived queue lifecycle
-  _configureFields(fields) {
-    if (!Array.isArray(fields) || fields.some((field) => !(field instanceof Field)))
-      throw new ModelError('Expected an array of Fields');
-    const names = fields.map((field) => field.name);
-    if (
-      names.some((name) => typeof name !== 'string' || !name.length) ||
-      new Set(names).size !== names.length
-    )
-      throw new ModelError('Aggregation Field names must be unique nonempty strings');
-    const owned = fields.map((field) => field.copy());
-    // Integer-like dictionary keys enumerate numerically; configuration order is semantic.
-    this._fieldNames = names;
-    this.multipleFields = owned.length > 1;
-    this.field = !owned.length
-      ? null
-      : this.multipleFields
-        ? Object.fromEntries(owned.map((field) => [field.name, field]))
-        : owned[0];
-    this._assertFieldSupport();
-    if (
-      this.multipleFields &&
-      Object.values(this.parts).some((part) => part.field != null && !names.includes(part.field))
-    )
-      throw new ModelError('Part references an unknown Field channel');
-  }
-
-  /** @returns {Field[]} New array of live scalar Field models, in configuration order. */
-  getFields() {
-    return this.field == null
-      ? []
-      : this.multipleFields
-        ? this._fieldNames.map((name) => this.field[name])
-        : [this.field];
-  }
-
-  /** Current first-pack boundary. Other modes remain protected even after loading. @internal */
-  _assertFieldSupport() {
-    if (this.getFields().length && this.mode !== 0)
-      throw new ModelError('Scalar Fields are currently supported in aggregation mode 0 only');
-    if (this.getFields().length && this.catalog != null)
-      throw new ModelError('Field growth with inventory catalog is not implemented');
-  }
-
-  /** GH component default: an unassigned multi-channel Part uses the first Field. @internal */
-  _fieldForPart(partName) {
-    const fields = this.getFields();
-    if (!fields.length) throw new ModelError('Aggregation has no scalar Field');
-    if (!Object.hasOwn(this.parts, partName))
-      throw new ModelError(`Unknown Part ${partName}`, 'unknown_part');
-    const name = this.parts[partName].field;
-    const field =
-      !this.multipleFields || name == null
-        ? fields[0]
-        : Object.hasOwn(this.field, name)
-          ? this.field[name]
-          : null;
-    if (!(field instanceof Field)) throw new ModelError(`Unknown Field channel for ${partName}`);
-    return field;
-  }
-
-  /**
-   * Rebuild the derived scalar queue from current active rules and slots.
-   * GH counterpart: recompute_aggregation_queue. Exact IDs replace GH array indexing.
-   * Use after direct edits to live rules/Parts; normal placement/removal invalidates automatically.
-   * @returns {void}
-   */
-  recomputeAggregationQueue() {
-    this._assertFieldSupport();
-    const fields = this.getFields();
-    fields.forEach((field) => field._requireValues());
-    this.aggregationQueue = [];
-    this.queueValues = [];
-    this.queueCount = 0;
-    for (const part of this.aggregatedParts) this.computeNextWithField(part);
-    this._fieldRevisions = fields.map((field) => field.revision);
-    this._fieldQueueDirty = false;
-  }
-
-  /**
-   * Append scored attachments at one registered Part without cloning candidate geometry.
-   * GH counterpart: compute_next_w_field; reverse traversal and bisect-left retain
-   * oldest queued candidates first on equal scores. Boundary masks are baked values.
-   * @param {Part} part Registered placed Part
-   * @returns {void}
-   */
-  computeNextWithField(part) {
-    this._assertFieldSupport();
-    if (!this.aggregatedParts.includes(part))
-      throw new ModelError('Field queue requires a registered Part');
-    for (const connectionId of [...part.activeConnections].reverse()) {
-      const connection = part.connections[connectionId];
-      for (const ruleIndex of [...connection.activeRules].reverse()) {
-        const rule = connection.rulesTable[ruleIndex];
-        const base = Object.hasOwn(this.parts, rule?.partB) ? this.parts[rule.partB] : null;
-        if (!base || (this.activePartTypes && !this.activePartTypes.has(base.name))) continue;
-        const source = base.connections[rule.connectionB]?.flipPlane;
-        if (!source) continue;
-        const transform = planeToPlane(source, connection.plane);
-        const center = base.center.clone().applyMatrix4(transform);
-        const field = this._fieldForPart(base.name);
-        if (!field.contains(center)) continue;
-        const score = field.returnPtVal(center);
-        let low = 0,
-          high = this.queueValues.length;
-        while (low < high) {
-          const mid = (low + high) >>> 1;
-          if (this.queueValues[mid] < score) low = mid + 1;
-          else high = mid;
-        }
-        this.queueValues.splice(low, 0, score);
-        this.aggregationQueue.splice(low, 0, {
-          partName: base.name,
-          parentPartId: part.id,
-          connectionId,
-          connectionBId: rule.connectionB,
-          ruleIndex,
-          transform,
-          score,
-        });
-        this.queueCount++;
-      }
-    }
-  }
-
-  /**
-   * Add up to count Parts in descending scalar priority, using ordinary placement validation.
-   * GH counterpart: aggregate_field, no catalog in this first pack. The seed's mesh
-   * centroid is aligned to the first maximum and oriented to its Field plane.
-   * GH-Wasp difference: registered IDs/occupancy stay valid; no duplicate use of a slot.
-   * @param {number} count Additional Parts, not a target total
-   * @returns {import('../types/index.js').WorkflowResult<import('../types/index.js').GrowthProgress>} Progress or input diagnostics
-   * @throws {Error} Unexpected programming or host errors
-   */
-  aggregateField(count) {
-    if (this.mode !== 0) return failure('unsupported_mode', 'Scalar Field growth requires mode 0');
-    if (this.catalog != null)
-      return failure('unsupported_catalog', 'Field growth with inventory is not implemented');
-    if (!Number.isSafeInteger(count) || count < 0)
-      return failure('invalid_count', 'Growth count must be a nonnegative safe integer', 'count');
-    const fields = this.getFields();
-    if (!fields.length) return failure('missing_field', 'Aggregation has no scalar Field');
-    if (fields.some((field) => !field.vals.length))
-      return failure('unpopulated_field', 'Field has no scalar values');
-    if (count > 0 && !this._canAllocateId())
-      return growthResult(count, 0, 'id_exhausted', 'Part ID range exhausted');
-    let added = 0;
-    try {
-      if (
-        this._fieldQueueDirty ||
-        fields.some((field, i) => field.revision !== this._fieldRevisions[i])
-      )
-        this.recomputeAggregationQueue();
-      let attempts = 0;
-      while (added < count) {
-        if (!this._canAllocateId())
-          return growthResult(count, added, 'id_exhausted', 'Part ID range exhausted');
-        if (!this.aggregatedParts.length) {
-          const names = Object.keys(this.parts).filter(
-            (name) => !this.activePartTypes || this.activePartTypes.has(name)
-          );
-          if (!names.length)
-            return growthResult(count, added, 'no_available_part', 'No eligible Field seed');
-          const base = this.parts[randomChoice(this.randomFn, names)];
-          const target = this._fieldForPart(base.name).returnHighestPt();
-          const origin = new Plane(
-            base.center,
-            new THREE.Vector3(1, 0, 0),
-            new THREE.Vector3(0, 0, 1)
-          );
-          const seed = base.transform(planeToPlane(origin, target));
-          this._registerPart(seed);
-          added++;
-          this.computeNextWithField(seed);
-          this._fieldQueueDirty = false;
-          continue;
-        }
-        if (!this.queueCount)
-          return growthResult(count, added, 'no_valid_placement', 'Field queue is exhausted');
-        if (++attempts > count * 100)
-          return growthResult(count, added, 'attempt_limit', 'Field attempt budget reached');
-        const candidate = this.aggregationQueue.pop();
-        this.queueValues.pop();
-        this.queueCount--;
-        // A queued parent may have been removed or its slot consumed by another attachment.
-        const parent = this.aggregatedParts.find((part) => part.id === candidate.parentPartId);
-        const connection = parent?.connections[candidate.connectionId];
-        if (
-          !parent?.activeConnections.includes(candidate.connectionId) ||
-          !connection?.activeRules.includes(candidate.ruleIndex)
-        )
-          continue;
-        const result = this.placePartAtConnection(
-          candidate.parentPartId,
-          candidate.connectionId,
-          candidate.partName,
-          candidate.connectionBId
-        );
-        if (result.value === null) continue;
-        added++;
-        this.computeNextWithField(result.value);
-        this._fieldQueueDirty = false;
-      }
-      return growthResult(count, added);
-    } catch (error) {
-      if (!isExpectedError(error)) throw error;
-      return added > 0
-        ? growthResult(count, added, error.code, error.message)
-        : failure(error.code, error.message, error.path ?? '');
-    }
   }
 
   /**
@@ -701,26 +368,20 @@ export class Aggregation {
   }
 
   /**
-   * Append a randomly chosen seed Part, applying active type and inventory filters.
-   * The seed bypasses collision checks. Consumes stock only when a Part is appended.
+   * Append a randomly chosen seed Part, applying the active type filter.
+   * The seed bypasses collision checks.
    * @returns {import('../types/index.js').WorkflowResult<import('./part.js').Part>} Registered Part or domain diagnostics
    */
   // Random placement strategies
   addFirstPartToAggregation() {
     try {
-      supportedMode(this.mode);
       if (!this._canAllocateId()) return failure('id_exhausted', 'Part ID range exhausted');
-      const catalog = this._getCatalog();
       const names = Object.keys(this.parts).filter(
-        (name) =>
-          (!this.activePartTypes || this.activePartTypes.has(name)) &&
-          (!catalog || catalog.canConsume(name))
+        (name) => !this.activePartTypes || this.activePartTypes.has(name)
       );
       if (!names.length)
         return failure('no_available_part', 'No Part type is available for random seeding');
-      const name = catalog
-        ? catalog.returnWeightedPart(this.randomFn, names)
-        : randomChoice(this.randomFn, names);
+      const name = randomChoice(this.randomFn, names);
       return success(this._registerPart(this.parts[name].copy()));
     } catch (error) {
       if (!isExpectedError(error)) throw error;
@@ -730,26 +391,15 @@ export class Aggregation {
 
   /**
    * Try one random placement, or seed an empty aggregation.
-   * Updates parenting, occupancy, graph and inventory on success; may stop without
-   * placing when available rules, geometry or stock block progress.
+   * Updates parenting, occupancy and graph on success; may stop without
+   * placing when available rules or geometry block progress.
    * @returns {import('../types/index.js').WorkflowResult<import('./part.js').Part>} Registered Part or domain diagnostics
    */
   addPartToAggregation() {
     try {
-      supportedMode(this.mode);
       if (!this._canAllocateId()) return failure('id_exhausted', 'Part ID range exhausted');
-      const catalog = this._getCatalog();
-      const eligible = catalog
-        ? catalog.parts.filter(
-            (name) =>
-              catalog.canConsume(name) && (!this.activePartTypes || this.activePartTypes.has(name))
-          )
-        : null;
-      if (catalog && !eligible.length)
-        return failure('no_available_part', 'No Part type is available in inventory');
       if (!this.aggregatedParts.length) return this.addFirstPartToAggregation();
       for (let attempts = 0; attempts < 1000; attempts++) {
-        const selectedName = catalog?.returnWeightedPart(this.randomFn, eligible);
         const parent =
           this.aggregatedParts[randomInt(this.randomFn, 0, this.aggregatedParts.length - 1)];
         if (!parent.activeConnections.length) continue;
@@ -757,12 +407,7 @@ export class Aggregation {
         const connection = parent.connections[connectionId];
         if (!connection.activeRules.length) continue;
         const rule = connection.rulesTable[randomChoice(this.randomFn, connection.activeRules)];
-        if (
-          !rule ||
-          (catalog && rule.partB !== selectedName) ||
-          (this.activePartTypes && !this.activePartTypes.has(rule.partB))
-        )
-          continue;
+        if (!rule || (this.activePartTypes && !this.activePartTypes.has(rule.partB))) continue;
         const placed = this.placePartAtConnection(
           parent.id,
           connectionId,
@@ -789,7 +434,6 @@ export class Aggregation {
   // Removal
   removePartFromAggregation(partId) {
     try {
-      const catalog = this._getCatalog();
       const partToRemove = this.aggregatedParts.find((part) => part.id === partId);
       if (!partToRemove) return failure('unknown_part', 'Part to remove was not found', 'partId');
       const removed = new Set([partId]);
@@ -799,14 +443,7 @@ export class Aggregation {
         size = removed.size;
         for (const part of this.aggregatedParts) if (removed.has(part.parent)) removed.add(part.id);
       } while (size !== removed.size);
-      const removedParts = this.aggregatedParts.filter((part) => removed.has(part.id));
-      // Validate all refunds before editing the model. Pre-existing imported Part
-      // types outside the inventory are not counted/refunded; no history is inferred.
-      const refunded = catalog?.copy();
-      for (const part of removedParts) {
-        if (refunded?.parts.includes(part.name)) refunded.update(part.name, 1);
-      }
-      this.removedParts = removedParts;
+      this.removedParts = this.aggregatedParts.filter((part) => removed.has(part.id));
       for (const part of this.removedParts) {
         const parent = this.aggregatedParts.find((p) => p.id === part.parent && !removed.has(p.id));
         if (parent) {
@@ -819,12 +456,6 @@ export class Aggregation {
       for (let i = this.aggregatedParts.length - 1; i >= 0; i--) {
         if (removed.has(this.aggregatedParts[i].id)) this.aggregatedParts.splice(i, 1);
       }
-      if (catalog) {
-        catalog.dict = refunded.dict;
-        catalog.partsTotal = refunded.partsTotal;
-        catalog.isEmpty = refunded.isEmpty;
-      }
-      this._fieldQueueDirty = true;
       return success([...this.removedParts]);
     } catch (error) {
       if (!isExpectedError(error)) throw error;
@@ -833,42 +464,16 @@ export class Aggregation {
   }
 
   /**
-   * Check an already placed candidate's primary collider and mode-1 additional
-   * collider. Successful variant state belongs to this candidate only.
+   * Check an already placed candidate's primary collider, as in GH mode 0.
    * @param {Part} partTrans
    * @returns {boolean}
    */
   _checkCollision(partTrans) {
-    const mode = supportedMode(this.mode);
-    if (partTrans instanceof AdvancedPart) partTrans._assertSupported();
-    for (const existing of this.aggregatedParts) {
-      if (existing instanceof AdvancedPart) existing._assertSupported();
-    }
     // GH-Wasp difference: retain JS's surface-only placement contract, without
-    // GH's additional center-overlap gate. coll_check=false bypasses primary
-    // surface checks; mode-1 additional colliders are independent, as in GH.
+    // GH's additional center-overlap gate. coll_check=false bypasses the check.
     // Test every existing collider: JS dim is derived from display geometry and
     // is not a safe radius for off-center or larger explicit collider meshes.
-    if (this.collisionCheck) {
-      const parts = this.aggregatedParts.map((part) => ({ collider: placementCollider(part) }));
-      if (
-        placementCollider(partTrans).checkCollisionsById(
-          parts,
-          parts.map((_, i) => i)
-        )
-      )
-        return true;
-    }
-    if (mode === 1 && partTrans instanceof AdvancedPart && partTrans.additionalCollider) {
-      // GH aggregation.py::additional_collider_check. The candidate is already
-      // placed. Share read-only meshes in a fresh probe, resetting valid state.
-      const add = partTrans.additionalCollider;
-      const probe = new Collider(add.geometry, add.multiple, add.checkAll, add.connections, []);
-      if (probe.checkCollisionsWithParts(this.aggregatedParts)) return true;
-      // GH-Wasp difference: update this candidate only, not its catalog base.
-      add.validConnections = [...probe.validConnections];
-    }
-    return false;
+    return this.collisionCheck && placementBlocked(partTrans, this.aggregatedParts);
   }
 
   /**
@@ -878,8 +483,6 @@ export class Aggregation {
    */
   placeFirstPart(partName) {
     try {
-      supportedMode(this.mode);
-      this._getCatalog();
       if (this.aggregatedParts.length > 0) {
         return failure('not_empty', 'Aggregation is not empty');
       }
@@ -888,8 +491,6 @@ export class Aggregation {
       }
       const catalogPart = this.parts[partName];
       if (!this._canAllocateId()) return failure('id_exhausted', 'Part ID range exhausted');
-      if (!this._catalogAllows(partName))
-        return failure('unavailable_part', 'Part unavailable in inventory catalog');
       return success(this._registerPart(catalogPart.copy()));
     } catch (error) {
       if (!isExpectedError(error)) throw error;
@@ -908,7 +509,6 @@ export class Aggregation {
    */
   placePartAtConnection(parentPartId, connectionId, partName, connectionBId) {
     try {
-      this._getCatalog();
       const parentPart = this.aggregatedParts.find((p) => p.id === parentPartId);
       if (!parentPart) return failure('unknown_parent', 'Parent part not found');
       if (!parentPart.activeConnections.includes(connectionId)) {
@@ -919,8 +519,6 @@ export class Aggregation {
       if (!Object.hasOwn(this.parts, partName))
         return failure('unknown_part', `Part "${partName}" not found in catalog`);
       const catalogPart = this.parts[partName];
-      if (!this._catalogAllows(partName))
-        return failure('unavailable_part', 'Part unavailable in inventory catalog');
 
       const rule = conn.activeRules
         .map((i) => conn.rulesTable[i])
@@ -1013,14 +611,13 @@ export class Aggregation {
   }
 
   /**
-   * Set which part types are allowed for random or scalar-Field aggregation.
+   * Set which part types are allowed for random aggregation.
    * Pass null or undefined to allow all parts.
    * @param {string[]|null} partNames
    * @returns {void}
    */
   setActivePartTypes(partNames) {
     this.activePartTypes = partNames ? new Set(partNames) : null;
-    this._fieldQueueDirty = true;
   }
 }
 

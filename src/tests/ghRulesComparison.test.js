@@ -2,7 +2,7 @@
  * WaspJS — measured Rule/Rules Generator and forced GH placement comparisons.
  * Upstream: rules.py, connection.py, aggregation.py and Wasp_Rules Generator.py.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import process from 'node:process';
 import { Aggregation } from '../core/aggregation.js';
@@ -11,6 +11,7 @@ import { Rule } from '../core/rule.js';
 import { meshToData } from '../core/transport/meshData.js';
 import { transformToData } from '../core/transport/matrixData.js';
 import { generateRules } from '../operations/generateRules.js';
+import { definition } from './helpers/editing.js';
 import corpus from './fixtures/gh-rules-cases.json';
 import reference from './fixtures/gh-rules-reference.json';
 const clone = (value) => globalThis.structuredClone(value);
@@ -128,6 +129,35 @@ function observe() {
   };
 }
 const observations = observe();
+describe('invocation-scoped ordered rule index', () => {
+  it('preserves duplicates, inactive metadata and mutation visibility against direct table generation', () => {
+    const part = definition(),
+      r = new Rule('A', 0, 'A', 1, false);
+    const rules = [r, r, new Rule('B', 0, 'A', 1), new Rule('A', 1, 'A', 0)];
+    for (let pass = 0; pass < 3; pass++) {
+      part.resetPart(rules);
+      for (const connection of part.connections) {
+        const direct = connection.copy();
+        direct.generateRulesTable(rules);
+        expect(connection.rulesTable).toEqual(direct.rulesTable);
+        expect(connection.activeRules).toEqual(direct.activeRules);
+      }
+      r.connectionA = 1;
+      rules.push(new Rule('A', 0, 'A', 1));
+    }
+    part.connections[0].rulesTable.length = 0;
+    expect(rules).toHaveLength(7);
+  });
+  it('retains custom Connection rule generation and sparse-array direct behavior', () => {
+    const part = definition();
+    const spy = vi.spyOn(part.connections[0], 'generateRulesTable');
+    const rules = [];
+    rules[2] = new Rule('A', 0, 'A', 1);
+    part.resetPart(rules);
+    expect(spy).toHaveBeenCalledWith(rules);
+    expect(part.connections[0].rulesTable).toHaveLength(1);
+  });
+});
 if (process.env.WASP_RULE_OUTPUT) {
   writeFileSync(process.env.WASP_RULE_OUTPUT, `${JSON.stringify(observations, null, 2)}\n`);
 }

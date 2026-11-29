@@ -132,7 +132,7 @@ describe('GH Attribute counterpart', () => {
     expect(reference.deferred.internal_source_position).toBe(0.25);
     expect(reference.deferred.internal_copy_position).toBe(0.5);
     expect(reference.deferred.internal_transform_position).toBe(0.5);
-    expect(api.SmartAttribute).toBeTypeOf('function');
+    expect(api).not.toHaveProperty('SmartAttribute');
     expect(api).not.toHaveProperty('InternalTransform');
     expect(api).not.toHaveProperty('transformAttributeValue');
     expect(api).not.toHaveProperty('copyAttributes');
@@ -226,6 +226,50 @@ describe('Part attribute integration', () => {
     expect(placed.value !== null).toBe(true);
     expect(placed.value.attributes[0].values[0].value).toEqual([3, 2, 3]);
     expect(a.parts.A.attributes[0].values[0].value).toEqual([1, 2, 3]);
+  });
+});
+describe('temporary native-attribute omission', () => {
+  const native = { type: 'RhinoCommonObject', valid: true, value: '{opaque-native-geometry}' };
+  const point = { type: 'Point', valid: true, value: [1, 2, 3] };
+  it('omits only explicit native values while retaining mixed attribute metadata and transforms', () => {
+    const raw = {
+      class_type: 'Attribute',
+      name: 'mixed',
+      transformable: true,
+      vendor: { keep: true },
+      values: [native, point],
+    };
+    const before = clone(raw);
+    const attr = Attribute.fromData(raw);
+    expect(attr.values).toEqual([point]);
+    expect(attr.transform(new Matrix4().makeTranslation(1, 0, 0)).values[0].value).toEqual([
+      2, 2, 3,
+    ]);
+    expect(attr.toData().vendor).toEqual(raw.vendor);
+    expect(raw).toEqual(before);
+    const p = Part.fromData({ ...clone(fixture), attributes: [raw] });
+    expect(p.copy().attributes[0].values).toEqual([point]);
+    expect(
+      p.transform(new Matrix4().makeTranslation(1, 0, 0)).attributes[0].values[0].value
+    ).toEqual([2, 2, 3]);
+  });
+  it('retains empty attribute envelopes and SmartAttribute masks, including static native values', () => {
+    const attr = new Attribute('native', [native], false);
+    expect(attr.toData().values).toEqual([]);
+    const smart = {
+      class_type: 'SmartAttribute',
+      name: 'native',
+      values: [native],
+      transformable: true,
+      connections: [],
+      conn_mask: [],
+    };
+    const p = Part.fromData({
+      ...clone(fixture),
+      attributes: [attr.toData(), smart, { arbitrary: { type: 'RhinoCommonObject' } }],
+    });
+    expect(p.transform(new Matrix4()).attributes[1]).toEqual({ ...smart, values: [] });
+    expect(p.attributes[2]).toEqual({ arbitrary: { type: 'RhinoCommonObject' } });
   });
 });
 if (process.env.WASP_ATTRIBUTE_OUTPUT) {

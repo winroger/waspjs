@@ -1,15 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import * as THREE from 'three';
-import {
-  Aggregation,
-  Collider,
-  Connection,
-  Part,
-  PartCatalog,
-  Plane,
-  generateRules,
-} from '../index.js';
-function makeAggregation(withChild = false, catalog = null) {
+import { Aggregation, Collider, Connection, Part, Plane, generateRules } from '../index.js';
+function makeAggregation(withChild = false) {
   const parts = ['A', 'B', 'C'].map((name) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1));
     const connections = [-1, 1].map(
@@ -27,7 +19,7 @@ function makeAggregation(withChild = false, catalog = null) {
     );
     return new Part(name, mesh, connections, new Collider([mesh]));
   });
-  const aggregation = new Aggregation('queries', parts, generateRules(parts).value, 42, 0, catalog);
+  const aggregation = new Aggregation('queries', parts, generateRules(parts).value, 42);
   aggregation.collisionCheck = false;
   expect(aggregation.placeFirstPart('A').value !== null).toBe(true);
   if (withChild) expect(aggregation.placePartAtConnection(0, 1, 'B', 0).value !== null).toBe(true);
@@ -50,15 +42,14 @@ describe('canonical aggregation queries', () => {
     expect(aggregation.getOpenConnectionsForPart(0)).toEqual(global);
     expect(global[0].rules).toEqual([connection.rulesTable[5], connection.rulesTable[4]]);
   });
-  it('returns base definitions separately from placed instances and inventory', () => {
-    const aggregation = makeAggregation(false, new PartCatalog(['A', 'B', 'C'], [3, 3, 3], true));
+  it('returns base definitions separately from placed instances', () => {
+    const aggregation = makeAggregation();
     const baseParts = aggregation.getBaseParts();
     expect(baseParts.map((part) => part.name)).toEqual(['A', 'B', 'C']);
     expect(baseParts[0]).toBe(aggregation.parts.A);
     expect(baseParts[0]).not.toBe(aggregation.getParts()[0]);
     baseParts.pop();
     expect(aggregation.getBaseParts()).toHaveLength(3);
-    expect(aggregation.catalog.parts).toEqual(['A', 'B', 'C']);
   });
   it('scopes connection inspection by exact ID and retains consumed-slot state', () => {
     const data = makeAggregation(true).toData();
@@ -153,18 +144,6 @@ describe('canonical aggregation queries', () => {
       expect(aggregation.getValidPlacementsAtConnection('C', 0, id)).toEqual([]);
     }
     expect(aggregation.getValidPlacementsAtConnection('C', '0', 0)).toEqual([]);
-  });
-  it('preserves stock on previews and rejects exhausted inventory in every scope', () => {
-    const aggregation = makeAggregation(false, new PartCatalog(['A', 'B', 'C'], [2, 2, 1], true));
-    const before = aggregation.catalog.toData();
-    expect(aggregation.getValidPlacementsForPart('C').length).toBeGreaterThan(0);
-    expect(aggregation.getValidPlacementsAtParent('C', 0)).toHaveLength(4);
-    expect(aggregation.getValidPlacementsAtConnection('C', 0, 0)).toHaveLength(2);
-    expect(aggregation.catalog.toData()).toEqual(before);
-    expect(aggregation.placePartAtConnection(0, 1, 'C', 0).value !== null).toBe(true);
-    expect(aggregation.getValidPlacementsForPart('C')).toEqual([]);
-    expect(aggregation.getValidPlacementsAtParent('C', 0)).toEqual([]);
-    expect(aggregation.getValidPlacementsAtConnection('C', 0, 0)).toEqual([]);
   });
 });
 describe('class-only aggregation loading', () => {

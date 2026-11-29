@@ -251,7 +251,7 @@ describe('serialization', () => {
       expect(data.aggregated_parts['1'].attributes[0].details.sizes[3].depth).toBe(5);
     }
   );
-  it('inherits base attributes for legacy compact placed parts without attributes', () => {
+  it('inherits base attributes for legacy Light placed parts without attributes', () => {
     const aggregation = makeAggregation(['A']);
     aggregation.parts.A.attributes = globalThis.structuredClone(partAttributes);
     placeChain(aggregation);
@@ -309,33 +309,5 @@ describe('serialization', () => {
     reserializedPlane.zaxis.forEach((value, index) => {
       expect(value).toBeCloseTo(expectedZaxis.getComponent(index), 10);
     });
-  });
-  it('exports the compact placed-parts file format separately from roundtrip toData', () => {
-    const aggregation = placeChain(makeAggregation(['A']));
-    const serialized = aggregation.toFileData();
-    expect(serialized).toEqual({
-      aggregation_name: 'roundtrip',
-      parts: {
-        0: {
-          name: 'A',
-          active_connections: [1],
-          parent: null,
-          children: [1],
-          transform: transformToData(aggregation.aggregatedParts[0].transformation),
-          is_constrained: false,
-        },
-        1: {
-          name: 'A',
-          active_connections: [0],
-          parent: 0,
-          children: [],
-          transform: transformToData(aggregation.aggregatedParts[1].transformation),
-          is_constrained: false,
-        },
-      },
-    });
-    expect(serialized.parts['0'].geometry).toBeUndefined();
-    expect(serialized.parts['0'].connections).toBeUndefined();
-    expect(serialized.parts['0'].collider).toBeUndefined();
   });
 });

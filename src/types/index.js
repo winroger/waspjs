@@ -1,27 +1,15 @@
 /**
+ * WaspJS — JSDoc transport and runtime shapes.
+ * These comments are editor documentation, not generated TypeScript declarations
+ * or a runtime schema validator.
+ */
+/**
  * Owned runtime editing value, not a wire record or runtime checkpoint. Created by
  * Aggregation.extractFragment and accepted only by a matching library installation.
  * @typedef {Object} AssemblyFragment
  * @property {import('../core/part.js').Part[]} parts Independent selected instances
  */
 
-/**
- * Per-call replacement policies; none are persisted or added to model constructors.
- * @typedef {Object} ReplacementOptions
- * @property {Map<number|string,Map<number,number>>} [connectionMappings] Explicit complete injective ID maps
- * @property {Map<number|string,number>} [rootAnchors] Old connection ID to keep fixed for each changed root
- * @property {Array<{partId:number|string,connectionId:number}>} [fixedContacts=[]] Existing world frames to retain
- * @property {number} [positionTolerance=0.000001] Model units
- * @property {number} [angularTolerance=0.000001] Radians
- * @property {boolean} [allowTypeChange=false] Final joints still require usable directed rules
- * @property {'instance'|'definition'} [attributes='instance'] Explicit metadata/typed-value source policy
- */
-
-/**
- * WaspJS — JSDoc transport and runtime shapes.
- * These comments are editor documentation, not generated TypeScript declarations
- * or a runtime schema validator.
- */
 /**
  * @typedef {{x: number, y: number, z: number}} Vector3Like
  */
@@ -111,18 +99,11 @@
  */
 
 /**
- * @typedef {Object} SmartAttributeData
- * @property {'SmartAttribute'} class_type
- * @property {string} name
- * @property {AttributeValueData[]} values
- * @property {boolean} transformable
- * @property {ConnectionData[]} connections Stored slot references; frames do not follow placement
- * @property {number[]} conn_mask 1 requires free, -1 blocked, 0 ignores a slot
- */
-
-/**
+ * Unknown keys are kept and written back unchanged. Compatibility limitation:
+ * an AdvancedPart record loads as Part, keeping its class_type and AdvancedPart-only
+ * keys; a kept add_collider follows placement, other keys are not evaluated.
  * @typedef {Object} PartData
- * @property {'Part'} class_type
+ * @property {'Part'|'AdvancedPart'} class_type
  * @property {string} name
  * @property {number|string|null} id
  * @property {MeshData} [geometry]
@@ -140,12 +121,6 @@
  */
 
 /**
- * Supported AdvancedPart transport. Additional collider data is already placed;
- * nonempty local-constraint and hierarchy arrays are rejected.
- * @typedef {Omit<PartData, 'class_type'> & {class_type: 'AdvancedPart', add_collider: ColliderData|null, adjacency_const: [], sub_parts: []}} AdvancedPartData
- */
-
-/**
  * @typedef {Object} GraphEdgeData
  * @property {number|string} start
  * @property {number|string} end
@@ -154,60 +129,28 @@
  */
 
 /**
- * @typedef {Object} PartCatalogData
- * @property {string[]} parts Part names; distinct from reusable Part definitions
- * @property {number[]} amounts CURRENT remaining counts or weights in JS exports
- * @property {boolean} is_limited Limited counts take precedence over adaptive
- * @property {boolean} is_adaptive Unlimited weights use floating normalization
- */
-
-/**
- * @typedef {Object} FieldData
- * @property {string|null} name
- * @property {number[][]} pts Regular XYZ grid, X-fastest flattening, model coordinates
- * @property {number[]} count Positive XYZ sample counts
- * @property {number} resolution Positive sample spacing in model units
- * @property {PlaneData} plane Grid frame with origin at the first sample
- * @property {number[]} values Finite scalar samples, or [] for an empty grid
- * @property {MeshData[]} boundaries Mesh metadata; values already contain any baked mask
- */
-
-/**
+ * Unknown keys are kept and written back unchanged. Compatibility limitation:
+ * mode, field, catalog and global_constraints are kept but not evaluated;
+ * placement and growth behave as mode 0.
  * @typedef {Object} AggregationData
  * @property {'Aggregation'} [object_type]
  * @property {string} name
- * @property {Array<PartData|AdvancedPartData>} parts
+ * @property {PartData[]} parts
  * @property {RuleData[]} rules
  * @property {number|null} rnd_seed
- * @property {0|1} [mode]
+ * @property {unknown} [mode] Stored GH mode
  * @property {boolean} [coll_check]
- * @property {FieldData[]|null} [field] Scalar Fields; Mode 0 without inventory
+ * @property {Array<Object>|null} [field] Kept GH scalar Field records
  * @property {Record<string, Record<string, GraphEdgeData>>} [graph]
  * @property {boolean} [include_aggr_geo]
- * @property {Record<string, PartData|AdvancedPartData>|Array<PartData|AdvancedPartData>} [aggregated_parts]
+ * @property {Record<string, PartData>|Array<PartData>} [aggregated_parts]
  * @property {Array<number|string>} [aggregated_parts_sequence]
- * @property {Array<Object>} [global_constraints]
- * @property {PartCatalogData|null} [catalog] Remaining inventory, supported in Mode 0 only
+ * @property {Array<Object>} [global_constraints] Kept GH global constraint records
+ * @property {Object|null} [catalog] Kept GH PartCatalog record
  */
 
 /**
- * @typedef {Object} AggregationFilePartData
- * @property {string} name
- * @property {number[]} active_connections
- * @property {number|string|null} parent
- * @property {Array<number|string>} children
- * @property {TransformData} transform
- * @property {boolean} is_constrained
- */
-
-/**
- * @typedef {Object} AggregationFileData
- * @property {string} aggregation_name
- * @property {Record<string, AggregationFilePartData>} parts
- */
-
-/**
- * Candidate returned by placement queries; not yet registered or charged to stock.
+ * Candidate returned by placement queries; not yet registered.
  * @typedef {Object} PlacementOption
  * @property {number|string} parentPartId
  * @property {number} connectionId
@@ -251,4 +194,5 @@
  * @property {string|null} reason
  */
 
-export const types = {};
+// Module marker for JSDoc import() type references; there is no runtime export.
+export {};

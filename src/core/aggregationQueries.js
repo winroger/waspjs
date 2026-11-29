@@ -29,8 +29,8 @@ export function collectOpenConnections(parts) {
 /**
  * Enumerate candidates only in the supplied scope, preserving parent/slot/rule order.
  * Partial GH-Wasp core counterpart: Aggregation.compute_possible_children; JS also
- * filters a requested base Part and reports placement metadata. Existing supported
- * collision/inventory checks remain delegated to the Aggregation instance.
+ * filters a requested base Part and reports placement metadata. Collision checks
+ * remain delegated to the Aggregation instance.
  * @internal
  * @param {Aggregation} aggregation
  * @param {string} partName
@@ -39,8 +39,7 @@ export function collectOpenConnections(parts) {
  * @returns {Array<{parentPartId: number|string, connectionId: number, partName: string, connectionBId: number, ruleIndex: number, transform: import('three').Matrix4, transformedPart: Part}>}
  */
 export function collectValidPlacements(aggregation, partName, parents, connectionIds) {
-  if (!Object.hasOwn(aggregation.parts, partName) || !aggregation._catalogAllows(partName))
-    return [];
+  if (!Object.hasOwn(aggregation.parts, partName)) return [];
   const basePart = aggregation.parts[partName];
   const placements = [];
   for (const parent of parents) {

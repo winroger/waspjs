@@ -1,8 +1,6 @@
 /** WaspJS — staged forest edits; JS-specific extension to GH aggregation behavior. */
 import { Matrix4 } from 'three';
 import { Graph } from './graph.js';
-import { AdvancedPart } from './part.js';
-import { supportedMode } from './aggregationMode.js';
 import { assertAggregationState } from './transport/aggregationData.js';
 import {
   assertPositiveRigidTransform,
@@ -12,14 +10,14 @@ import {
 import { ModelError, isExpectedError, success, failure } from '../contracts/results.js';
 
 /** Look up stable IDs without treating them as sequence indices. @internal */
-export function placedPart(assembly, id) {
+function placedPart(assembly, id) {
   const part = assembly.aggregatedParts.find((p) => p.id === id);
   if (!part) throw new ModelError('Placed Part not found', 'unknown_part', 'partId');
   return part;
 }
 
 /** Editing supports the existing parent forest, not arbitrary extra contact-graph edges. @internal */
-export function assertEditState(assembly) {
+function assertEditState(assembly) {
   assertAggregationState(assembly);
   const byId = new Map(assembly.aggregatedParts.map((p) => [String(p.id), p]));
   for (const neighbours of Object.values(assembly.graph.graphDictionary))
@@ -66,20 +64,13 @@ export function branchIds(assembly, id, wholeComponent = false) {
 }
 
 /** Copy instance state that Part.copy/transform deliberately resets. @internal */
-export function retainEditState(source, copy) {
+function retainEditState(source, copy) {
   copy.activeConnections = [...source.activeConnections];
   copy.connections.forEach((c, i) => {
     c.rulesTable = [...source.connections[i].rulesTable];
     c.activeRules = [...source.connections[i].activeRules];
   });
   return copy;
-}
-
-/** The existing AdvancedPart signature has a subLevel argument before maintainParenting. @internal */
-export function transformInstance(part, delta) {
-  return part instanceof AdvancedPart
-    ? part.transform(delta, false, 0, true)
-    : part.transform(delta, false, true);
 }
 
 function graphFor(parts) {
@@ -94,12 +85,9 @@ function graphFor(parts) {
 /** Execute against an isolated staged view; Aggregation alone commits its state. @internal */
 export function editAssembly(assembly, action) {
   try {
-    supportedMode(assembly.mode);
-    const catalog = assembly._getCatalog();
     assertEditState(assembly);
     const stage = Object.assign(Object.create(Object.getPrototypeOf(assembly)), assembly, {
       aggregatedParts: [...assembly.aggregatedParts],
-      catalog: catalog?.copy() ?? null,
       graph: graphFor(assembly.aggregatedParts),
     });
     const copied = new Set();
@@ -136,17 +124,11 @@ export function editAssembly(assembly, action) {
     const value = action(context);
     stage.graph = graphFor(stage.aggregatedParts);
     assertEditState(stage);
-    // No host callbacks, random draws or derived-queue construction before this commit.
+    // No host callbacks or random draws before this commit.
     assembly.aggregatedParts.splice(0, assembly.aggregatedParts.length, ...stage.aggregatedParts);
     assembly.graph = stage.graph;
     assembly._nextId = stage._nextId;
     assembly.removedParts = stage.removedParts;
-    if (catalog) {
-      catalog.dict = stage.catalog.dict;
-      catalog.partsTotal = stage.catalog.partsTotal;
-      catalog.isEmpty = stage.catalog.isEmpty;
-    }
-    assembly._fieldQueueDirty = true;
     return success(value);
   } catch (error) {
     if (!isExpectedError(error)) throw error;
@@ -155,7 +137,7 @@ export function editAssembly(assembly, action) {
 }
 
 /** Prepared definition at an explicit cumulative pose, accounting for its base pose. @internal */
-export function partAtPose(assembly, name, pose = null) {
+function partAtPose(assembly, name, pose = null) {
   if (!Object.hasOwn(assembly.parts, name))
     throw new ModelError('Unknown Part definition', 'unknown_part');
   const base = assembly.parts[name];
@@ -170,8 +152,6 @@ export function placeDetached(assembly, name, pose) {
   return editAssembly(assembly, ({ stage, checkGeometry }) => {
     if (!stage._canAllocateId()) throw new ModelError('Part ID range exhausted', 'id_exhausted');
     const part = partAtPose(stage, name, pose);
-    if (!stage._catalogAllows(name))
-      throw new ModelError('Part unavailable in inventory', 'unavailable_part');
     stage._registerPart(part);
     checkGeometry([part.id]);
     return placedPart(stage, part.id);
@@ -197,7 +177,6 @@ export function removeOnly(assembly, id) {
     const removed = placedPart(stage, id);
     if (removed.parent !== null) detach(context, id);
     for (const child of [...removed.children]) detach(context, child);
-    if (stage.catalog?.parts.includes(removed.name)) stage.catalog.update(removed.name, 1);
     stage.aggregatedParts = stage.aggregatedParts.filter((part) => part.id !== id);
     stage.removedParts = [removed];
     return removed;
@@ -205,17 +184,17 @@ export function removeOnly(assembly, id) {
 }
 
 /** Apply delta once to each selected instance, retaining runtime slot/rule state. @internal */
-export function transformIds(context, ids, delta) {
+function transformIds(context, ids, delta) {
   assertEditTransform(delta, 'Assembly edit');
   for (const id of ids) {
     const part = placedPart(context.stage, id);
-    context.replace(retainEditState(part, transformInstance(part, delta)));
+    context.replace(retainEditState(part, part.transform(delta, false, true)));
   }
   return ids.map((id) => placedPart(context.stage, id));
 }
 
 /** Find an active directed rule; connection types do not override authored rules. @internal */
-export function permits(parent, onParent, child, onChild) {
+function permits(parent, onParent, child, onChild) {
   const connection = parent.connections[onParent];
   return (
     !!connection &&
@@ -261,36 +240,6 @@ function reroot(context, id) {
     parent.connOnParent = edge.b;
     parent.connToParent = edge.a;
   }
-}
-
-/** Frame/rule-only choices; commit rechecks availability and full geometry. @internal */
-export function componentAttachments(assembly, id) {
-  const ids = new Set(branchIds(assembly, id, true));
-  if (!ids.size) return [];
-  const choices = [];
-  for (const source of assembly.aggregatedParts.filter((p) => ids.has(p.id))) {
-    try {
-      reversePath(assembly, source.id);
-    } catch (error) {
-      if (isExpectedError(error)) continue;
-      throw error;
-    }
-    for (const sourceConnectionId of source.activeConnections)
-      for (const parent of assembly.aggregatedParts.filter((p) => !ids.has(p.id)))
-        for (const parentConnectionId of parent.activeConnections)
-          if (permits(parent, parentConnectionId, source, sourceConnectionId))
-            choices.push({
-              sourcePartId: source.id,
-              sourceConnectionId,
-              parentPartId: parent.id,
-              parentConnectionId,
-              transform: planeToPlane(
-                source.connections[sourceConnectionId].flipPlane,
-                parent.connections[parentConnectionId].plane
-              ),
-            });
-  }
-  return choices;
 }
 
 /** Join different components; same-component cycle closure is deliberately unsupported. @internal */
@@ -358,7 +307,11 @@ export function extractFragment(assembly, selected) {
       throw new ModelError('Select at least one Part', 'invalid_selection');
     assertEditState(assembly);
     const ids = new Set(selected);
-    for (const id of ids) placedPart(assembly, id);
+    for (const id of ids) {
+      const name = placedPart(assembly, id).name;
+      if (!Object.hasOwn(assembly.parts, name))
+        throw new ModelError(`Placed Part ${id} has no base definition`, 'missing_base', 'partIds');
+    }
     const parts = assembly.aggregatedParts
       .filter((p) => ids.has(p.id))
       .map((part) => {
@@ -419,9 +372,7 @@ export function insertFragment(assembly, fragment, delta = new Matrix4()) {
     const copies = [];
     for (const source of fragment.parts) {
       if (!stage._canAllocateId()) throw new ModelError('Part ID range exhausted', 'id_exhausted');
-      if (!stage._catalogAllows(source.name))
-        throw new ModelError('Insufficient fragment inventory', 'unavailable_part');
-      const copy = transformInstance(source, delta);
+      const copy = source.transform(delta, false, true);
       stage._registerPart(copy);
       idMap.set(source.id, copy.id);
       copy.activeConnections = [...source.activeConnections];
@@ -440,65 +391,5 @@ export function insertFragment(assembly, fragment, delta = new Matrix4()) {
     const ids = [...idMap.values()];
     context.checkGeometry(ids, ids);
     return { parts: ids.map((id) => placedPart(stage, id)), idMap };
-  });
-}
-
-/** Only explicit authored IDs are considered; no implicit opening-group semantics. @internal */
-export function jointOrientations(assembly, id, options = {}) {
-  const child = assembly.aggregatedParts.find((p) => p.id === id);
-  if (!child || child.parent === null) return [];
-  const parent = placedPart(assembly, child.parent);
-  const parents = options.parentConnectionIds ?? [child.connOnParent];
-  const children = options.childConnectionIds ?? [child.connToParent];
-  if (!Array.isArray(parents) || !Array.isArray(children))
-    throw new ModelError('Provide arrays of authored connection IDs', 'invalid_connections');
-  const result = [];
-  for (const a of new Set(parents))
-    for (const b of new Set(children)) {
-      if (
-        (a !== child.connOnParent && !parent.activeConnections.includes(a)) ||
-        (b !== child.connToParent && !child.activeConnections.includes(b)) ||
-        !permits(parent, a, child, b)
-      )
-        continue;
-      result.push({
-        partId: id,
-        parentPartId: parent.id,
-        parentConnectionId: a,
-        childConnectionId: b,
-        current: a === child.connOnParent && b === child.connToParent,
-        transform: planeToPlane(child.connections[b].flipPlane, parent.connections[a].plane),
-      });
-    }
-  return result;
-}
-
-/** Reattach the descendant branch at the selected authored joint frame pair. @internal */
-export function orientJoint(assembly, id, a, b) {
-  return editAssembly(assembly, (context) => {
-    const { stage } = context;
-    const choice = jointOrientations(stage, id, {
-      parentConnectionIds: [a],
-      childConnectionIds: [b],
-    })[0];
-    if (!choice)
-      throw new ModelError('Joint frame or rule is no longer available', 'unavailable_connection');
-    const ids = branchIds(stage, id);
-    const previous = placedPart(stage, id);
-    const oldA = previous.connOnParent,
-      oldB = previous.connToParent;
-    transformIds(context, ids, choice.transform);
-    const child = context.mutable(id),
-      parent = context.mutable(choice.parentPartId);
-    parent.activeConnections = [...new Set([...parent.activeConnections, oldA])].filter(
-      (i) => i !== a
-    );
-    child.activeConnections = [...new Set([...child.activeConnections, oldB])].filter(
-      (i) => i !== b
-    );
-    child.connOnParent = a;
-    child.connToParent = b;
-    context.checkGeometry(ids, ids);
-    return placedPart(stage, id);
   });
 }
