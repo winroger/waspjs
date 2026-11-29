@@ -1,6 +1,7 @@
 /** WaspJS — seeded random growth. GH counterpart: src/wasp/core/aggregation.py (aggregate_rnd). */
 import { failure, growthResult, success } from '../contracts/results.js';
 import { attempt } from './aggregationResults.js';
+import { withRuleIndex } from './aggregationPlacement.js';
 
 /** Codes that end a growth batch normally instead of failing it. */
 const growthStops = new Set(['id_exhausted', 'no_available_part', 'no_valid_placement']);
@@ -100,11 +101,8 @@ export function addRandomPart(aggregation) {
 export function growRandom(aggregation, count) {
   if (!Number.isSafeInteger(count) || count < 0)
     return failure('invalid_count', 'Growth count must be a nonnegative safe integer', 'count');
-  // Only library code runs between the placements of a batch, so the rules array is
-  // checked against its index once instead of once per placed Part.
-  const outerBatch = aggregation._batchRuleIndex;
-  aggregation._batchRuleIndex = { rules: aggregation.rules, index: aggregation.ruleIndex };
-  try {
+  // Only library code runs between the placements of a batch.
+  return withRuleIndex(aggregation, () => {
     let added = 0;
     while (added < count) {
       const result = aggregation.addPartToAggregation();
@@ -116,9 +114,7 @@ export function growRandom(aggregation, count) {
       added++;
     }
     return growthResult(count, added);
-  } finally {
-    aggregation._batchRuleIndex = outerBatch;
-  }
+  });
 }
 
 /** @import { Aggregation } from './aggregation.js' */

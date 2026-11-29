@@ -92,4 +92,52 @@ describe('RuleIndex', () => {
       rules.slice(0, 2).map((rule) => rule.toData())
     );
   });
+
+  it('reuses the index of a frozen rules array, also when frozen after the index was built', () => {
+    const rule = new Rule('A', 1, 'A', 0);
+    const frozen = Object.freeze([rule]);
+    const assembly = new Aggregation('frozen', [boxPart('A')], frozen, 1);
+    expect(assembly.ruleIndex).toBe(assembly.ruleIndex);
+    expect(assembly.ruleIndex.rulesFor('A', 1)).toEqual([rule]);
+    // A mutable array changed before it was frozen is rebuilt once, then reused.
+    const rules = [rule];
+    assembly.rules = rules;
+    const built = assembly.ruleIndex;
+    rules[0] = new Rule('A', 0, 'A', 1);
+    Object.freeze(rules);
+    const rebuilt = assembly.ruleIndex;
+    expect(rebuilt).not.toBe(built);
+    expect(rebuilt.rulesFor('A', 0)).toEqual([rules[0]]);
+    expect(assembly.ruleIndex).toBe(rebuilt);
+    const unchanged = [rule];
+    assembly.rules = unchanged;
+    const kept = assembly.ruleIndex;
+    Object.freeze(unchanged);
+    expect(assembly.ruleIndex).toBe(kept);
+    // A new array gets its own index.
+    assembly.rules = Object.freeze([...unchanged]);
+    expect(assembly.ruleIndex).not.toBe(kept);
+  });
+
+  it('checks a mutable rules array once per growth batch and per staged edit', () => {
+    const rules = [new Rule('A', 1, 'A', 0), new Rule('A', 0, 'A', 1)];
+    const assembly = new Aggregation('batch', [boxPart('A')], rules, 1);
+    assembly.collisionCheck = false;
+    assembly.placeFirstPart('A');
+    const access = vi.spyOn(Aggregation.prototype, 'ruleIndex', 'get');
+    try {
+      expect(assembly.aggregateRandom(5).value.added).toBe(5);
+      expect(access).toHaveBeenCalledTimes(1);
+      access.mockClear();
+      const fragment = assembly.extractFragment([0, 1, 2]).value;
+      expect(assembly.insertFragment(fragment).value.parts).toHaveLength(3);
+      expect(access).toHaveBeenCalledTimes(1);
+      access.mockClear();
+      const roots = [0, 1, 2].map(() => ({ name: 'A' }));
+      expect(assembly.placeParts(roots).value).toHaveLength(3);
+      expect(access).toHaveBeenCalledTimes(1);
+    } finally {
+      access.mockRestore();
+    }
+  });
 });

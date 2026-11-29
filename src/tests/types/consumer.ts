@@ -24,6 +24,7 @@ import type {
   FragmentInsertion,
   GrowthProgress,
   OpenConnection,
+  PartPlacementEntry,
   PlacementData,
   PlacementOption,
   WorkflowResult,
@@ -94,6 +95,12 @@ export function editProject(json: string): { record: PlacementData; data: Aggreg
     const newId: number | undefined = inserted.value?.idMap.get(0);
     void newId;
   }
+  const entries: PartPlacementEntry[] = [
+    { id: 40, name: basePart.name, transform: delta },
+    { name: basePart.name, parent: 40, connOnParent: 1, connToParent: 0 },
+  ];
+  const batch: WorkflowResult<Part[]> = aggregation.placeParts(entries);
+  void batch.value?.[1]?.parent;
   aggregation.disconnectPart(1);
   aggregation.removePartOnly(1);
   const removed: Part[] | null = aggregation.removePartFromAggregation(2).value;

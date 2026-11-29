@@ -30,6 +30,21 @@ function catalog() {
 }
 
 describe('performance bounds', () => {
+  it('reuses the rule index of a frozen million-rule array without an identity pass', () => {
+    const rule = new Rule('P0', 1, 'P0', 0);
+    const rules = Array.from({ length: 1000000 }, () => rule);
+    const mutable = new Aggregation('mutable', [boxPart('P0')], rules, 1);
+    const frozen = new Aggregation('frozen', [boxPart('P0')], Object.freeze([...rules]), 1);
+    mutable.ruleIndex;
+    frozen.ruleIndex;
+    const access = (assembly) => () => {
+      for (let i = 0; i < 300; i++) assembly.ruleIndex;
+    };
+    // Each mutable access compares every element; frozen accesses take microseconds.
+    expect(elapsed(access(frozen)).ms).toBeLessThan(5);
+    expect(elapsed(access(mutable)).ms).toBeGreaterThan(elapsed(access(frozen)).ms);
+  });
+
   it('validates and imports a large catalog in linear time', () => {
     const data = JSON.parse(JSON.stringify(catalog().toData()));
     expect(data.rules).toHaveLength(160000);

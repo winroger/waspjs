@@ -84,14 +84,47 @@ export function placeAtConnection(
 export function registerPart(aggregation, part, parent, connectionId, childConnectionId) {
   if (!aggregation._canAllocateId())
     throw new ModelError('Part ID range exhausted', 'id_exhausted');
-  const batch = aggregation._batchRuleIndex;
-  part.resetPart(batch?.rules === aggregation.rules ? batch.index : aggregation.ruleIndex);
+  part.resetPart(currentRuleIndex(aggregation));
   part.id = aggregation._nextId++;
   if (parent) connectParts(parent, connectionId, part, childConnectionId);
   aggregation.aggregatedParts.push(part);
   aggregation.graph.addNode(part.id);
   if (parent) aggregation.graph.addEdge(parent.id, part.id, connectionId, childConnectionId);
   return part;
+}
+
+/**
+ * Run a library-only action, such as a growth batch or a staged edit, with the
+ * rules array checked against its RuleIndex once instead of once per registered
+ * Part. Only library code may run inside, so the array cannot change meanwhile; a
+ * nested call on the same rules reuses the outer index.
+ * @internal
+ * @template T
+ * @param {Aggregation} aggregation
+ * @param {() => T} action
+ * @returns {T}
+ */
+export function withRuleIndex(aggregation, action) {
+  const outer = aggregation._batchRuleIndex;
+  if (outer?.rules === aggregation.rules) return action();
+  aggregation._batchRuleIndex = { rules: aggregation.rules, index: aggregation.ruleIndex };
+  try {
+    return action();
+  } finally {
+    aggregation._batchRuleIndex = outer;
+  }
+}
+
+/**
+ * The RuleIndex for rule tables: the one checked by withRuleIndex while it runs on
+ * the same rules array, otherwise aggregation.ruleIndex.
+ * @internal
+ * @param {Aggregation} aggregation
+ * @returns {import('./ruleIndex.js').RuleIndex}
+ */
+export function currentRuleIndex(aggregation) {
+  const batch = aggregation._batchRuleIndex;
+  return batch?.rules === aggregation.rules ? batch.index : aggregation.ruleIndex;
 }
 
 /**

@@ -14,6 +14,20 @@
  */
 
 /**
+ * One Part of Aggregation.placeParts. A root has no parent and no joint fields; a
+ * connected Part has parent, connOnParent and connToParent and no transform.
+ * @typedef {Object} PartPlacementEntry
+ * @property {number|string} [id] Unused ID; omitted or null allocates one from nextId
+ * @property {string} name Base definition name
+ * @property {import('three').Matrix4|null} [transform] Root only: cumulative
+ *   positive-rigid pose, as Part.transformation; omitted or null keeps the base pose
+ * @property {number|string|null} [parent] ID of a placed Part or of an entry with an
+ *   explicit ID
+ * @property {number|null} [connOnParent] Open connection index on the parent
+ * @property {number|null} [connToParent] Connection index on this Part
+ */
+
+/**
  * @typedef {{x: number, y: number, z: number}} Vector3Like
  */
 

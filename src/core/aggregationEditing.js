@@ -7,6 +7,7 @@ import {
   relativeTransform,
 } from './geometry/transforms.js';
 import { attempt } from './aggregationResults.js';
+import { withRuleIndex } from './aggregationPlacement.js';
 import { branchIds } from './aggregationQueries.js';
 import {
   assertAggregationState,
@@ -29,16 +30,7 @@ import { rulePermits } from './ruleIndex.js';
  */
 function assertEditState(aggregation) {
   assertAggregationState(aggregation);
-  const partsById = new Map(aggregation.aggregatedParts.map((part) => [String(part.id), part]));
-  for (const neighbours of Object.values(aggregation.graph.graphDictionary))
-    for (const edge of Object.values(neighbours)) {
-      const child = partsById.get(String(edge.end));
-      if (child.parent === null || String(child.parent) !== String(edge.start))
-        throw new ModelError(
-          'Editing requires a sequence forest without extra contact edges',
-          'unsupported_graph'
-        );
-    }
+  assertForestGraph(aggregation);
   for (const part of aggregation.aggregatedParts)
     if (
       part.parent !== null &&
@@ -46,6 +38,34 @@ function assertEditState(aggregation) {
         placedPart(aggregation, part.parent).activeConnections.includes(part.connOnParent))
     )
       throw new ModelError('Occupied connection remains active', 'invalid_occupancy');
+}
+
+/**
+ * The graph may lack nodes and parent-joint edges, which an edit derives from the
+ * parent links, but holds nothing else that the derived sequence graph would drop.
+ * @throws {ModelError} invalid_graph for a node of no placed Part; unsupported_graph
+ *   for an edge that is not the parent joint of its end Part
+ */
+function assertForestGraph(aggregation) {
+  const partsById = new Map(aggregation.aggregatedParts.map((part) => [String(part.id), part]));
+  for (const [node, neighbours] of Object.entries(aggregation.graph.graphDictionary)) {
+    if (!partsById.has(node))
+      throw new ModelError(`Graph references unknown part ${node}`, 'invalid_graph', 'graph');
+    for (const edge of Object.values(neighbours)) {
+      const child = partsById.get(String(edge.end));
+      if (
+        !child ||
+        child.parent === null ||
+        String(child.parent) !== String(edge.start) ||
+        edge.connStart !== child.connOnParent ||
+        edge.connEnd !== child.connToParent
+      )
+        throw new ModelError(
+          'Editing requires a sequence forest without extra contact edges',
+          'unsupported_graph'
+        );
+    }
+  }
 }
 
 /**
@@ -76,14 +96,19 @@ function retainEditState(source, copy) {
 /**
  * Run an edit against an isolated staged view and commit it only when the action
  * and the final state check succeed; Aggregation alone owns the committed state.
+ * The staged graph is derived from the parent links. The rules array is checked
+ * against its RuleIndex once for the whole edit.
  * @internal
  * @param {Aggregation} aggregation
  * @param {(context: EditContext) => unknown} action
+ * @param {boolean} [checkStart=true] False checks only the final state, so an edit
+ *   may complete a placed state that is incomplete before it (assertForestGraph)
  * @returns {import('../types/index.js').WorkflowResult<unknown>}
  */
-export function editAssembly(aggregation, action) {
+export function editAssembly(aggregation, action, checkStart = true) {
   return attempt(() => {
-    assertEditState(aggregation);
+    if (checkStart) assertEditState(aggregation);
+    else assertForestGraph(aggregation);
     const view = (source, parts) =>
       Object.assign(Object.create(Object.getPrototypeOf(source)), source, {
         aggregatedParts: parts,
@@ -123,7 +148,7 @@ export function editAssembly(aggregation, action) {
         }
       },
     };
-    const value = action(context);
+    const value = withRuleIndex(stage, () => action(context));
     stage.graph = sequenceGraph(stage.aggregatedParts);
     assertEditState(stage);
     // No host callbacks or random draws happen before this commit.
@@ -135,8 +160,16 @@ export function editAssembly(aggregation, action) {
   });
 }
 
-/** Base definition at an explicit cumulative pose, accounting for its own base pose. */
-function partAtPose(aggregation, name, pose = null) {
+/**
+ * Base definition at an explicit cumulative pose, accounting for its own base pose.
+ * @internal
+ * @param {Aggregation} aggregation
+ * @param {string} name Base definition name
+ * @param {Matrix4|null} [pose=null] Null keeps the base pose
+ * @returns {Part}
+ * @throws {ModelError} unknown_part; invalid_transform for a pose that is not positive rigid
+ */
+export function partAtPose(aggregation, name, pose = null) {
   if (!Object.hasOwn(aggregation.parts, name))
     throw new ModelError(`Part "${name}" has no base definition`, 'unknown_part');
   const basePart = aggregation.parts[name];

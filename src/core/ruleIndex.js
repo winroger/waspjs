@@ -13,7 +13,8 @@ const indexes = new WeakMap();
  * Part.resetPart(index) builds GH rule tables without scanning every rule again.
  * The index is a snapshot of the rule endpoints: edits to Rule objects after it was
  * built are not seen. Aggregation.ruleIndex rebuilds it when its rules array is
- * replaced, changes length or holds a different Rule object at any position.
+ * replaced, changes length or holds a different Rule object at any position; a
+ * frozen rules array cannot change, so its index is reused without that check.
  * JS-specific: GH Connection.generate_rules_table scans the full rule list.
  */
 export class RuleIndex {
@@ -25,8 +26,12 @@ export class RuleIndex {
     this.rules = rules;
     /** rules.length when the index was built. */
     this.size = rules.length;
-    /** @internal @private Shallow copy of `rules`, to detect replaced elements. */
-    this._items = rules.slice();
+    /**
+     * @internal @private Shallow copy of `rules`, to detect replaced elements; null
+     * once the array is known to be frozen, since it can no longer change.
+     * @type {Rule[]|null}
+     */
+    this._items = Object.isFrozen(rules) ? null : rules.slice();
     /** @internal @private partA → connectionA → Rule[] */
     this._byStart = new Map();
     // forEach skips holes, as Array.prototype.filter does in generateRulesTable.
@@ -69,18 +74,21 @@ export class RuleIndex {
 
 /**
  * The shared RuleIndex of a rules array, rebuilt when the array changed length or
- * holds a different Rule object at any position since the index was built. The
- * identity check is one pass over the array (about a millisecond for a million rules).
+ * holds a different Rule object at any position since the index was built. For a
+ * mutable array the identity check is one pass over the array (1–2 ms for a million
+ * rules); a frozen array cannot change, so its index is returned without the pass
+ * once it is known to match (at most one pass after the array was frozen).
  * @internal
  * @param {Rule[]} rules
  * @returns {RuleIndex}
  */
 export function ruleIndexFor(rules) {
   let index = indexes.get(rules);
+  if (index && index._items === null) return index;
   if (!index || !sameItems(index._items, rules)) {
     index = new RuleIndex(rules);
     indexes.set(rules, index);
-  }
+  } else if (Object.isFrozen(rules)) index._items = null;
   return index;
 }
 

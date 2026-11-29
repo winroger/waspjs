@@ -62,6 +62,7 @@ for (const part of assembly.getParts()) viewer.addEntity(part);
 | Remove                           | `removePartFromAggregation(id)` (with descendants), `removePartOnly(id)`  |
 | Detach, move, attach             | `disconnectPart`, `transformComponents`, `attachComponent`                |
 | Copy and paste                   | `extractFragment(ids)`, `insertFragment(fragment, delta)`                 |
+| Rebuild under given IDs          | `placeParts([{ id, name, transform } or { id, name, parent, … }])`        |
 | Inspect                          | `getComponentIds`, `getCollisionReport()`, `getConnectionContacts()`      |
 
 ```js
@@ -137,7 +138,8 @@ const contacts = draft.getConnectionContacts({ checkRules: true }); // touching,
 A copy shares its definitions' base Parts and rules. `assembly.ruleIndex` is built once
 per rules array and rebuilt when a Rule in it is replaced: pass it to
 `part.resetPart(...)` or `connection.generateRulesTable(...)`, or call
-`ruleIndex.hasRule(...)`, instead of rescanning large rule sets.
+`ruleIndex.hasRule(...)`, instead of rescanning large rule sets. Freeze the rules array
+of a shared catalog (`Object.freeze(rules)`) so that repeated `ruleIndex` access is instant.
 `assembly.nextId` (forward only) is the next Part ID. `generateRules({ parts })` builds
 directed rules like the GH Rules Generator.
 

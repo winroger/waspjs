@@ -3,6 +3,7 @@ import { ModelError } from '../contracts/results.js';
 import { Graph } from './graph.js';
 import { readAggregation, writeAggregation } from './transport/aggregationModel.js';
 import { readPlacementData, writePlacementData } from './transport/placementData.js';
+import * as batchPlacement from './aggregationBatchPlacement.js';
 import * as editing from './aggregationEditing.js';
 import * as growth from './aggregationGrowth.js';
 import * as placement from './aggregationPlacement.js';
@@ -133,11 +134,14 @@ export class Aggregation {
   /**
    * The RuleIndex of `rules`, built on first use and shared by every Aggregation and
    * working copy that holds the same array. It is rebuilt when `rules` is replaced,
-   * changes length or holds a different Rule object at any position, which each
-   * access checks in one pass over the array; a growth batch checks it once. Edits
-   * of Rule endpoints in place are not detected: replace the Rule or assign a new
-   * array. Placement and import reset rule tables through it, so an app with a large
-   * rule set pays one indexing pass instead of a scan per placed Part.
+   * changes length or holds a different Rule object at any position. For a mutable
+   * array each access checks this in one pass over the array (1–2 ms per million
+   * rules); a growth batch or an edit checks it once. A frozen array
+   * (`Object.freeze(rules)`) cannot change, so access is constant time: freeze the
+   * rules array of a shared catalog for fast repeated access. Edits of Rule
+   * endpoints in place are not detected: replace the Rule or assign a new array.
+   * Placement and import reset rule tables through it, so an app with a large rule
+   * set pays one indexing pass instead of a scan per placed Part.
    * JS-specific view.
    * @returns {RuleIndex}
    */
@@ -172,8 +176,9 @@ export class Aggregation {
 
   /**
    * The numeric ID the next placed Part receives. IDs are allocated in increasing
-   * order and never reused; a working copy that shares placed Parts or continues a
-   * session sets it from its source. JS-specific.
+   * order and never reused; only placeParts places a Part under an explicit ID the
+   * caller chooses, and it moves this value beyond that ID. A working copy that
+   * shares placed Parts or continues a session sets it from its source. JS-specific.
    * @returns {number}
    */
   get nextId() {
@@ -265,6 +270,36 @@ export class Aggregation {
    */
   placeDetachedPart(partName, transform = null) {
     return editing.placeDetached(this, partName, transform);
+  }
+
+  /**
+   * Place a batch of Parts in one atomic edit, for example to rebuild an assembly
+   * from stored poses and joints. A root entry is the named base definition at its
+   * cumulative positive-rigid transform (null: base pose); a connected entry takes
+   * its pose from its joint, as placePartAtConnection does, and needs an active rule
+   * from the parent slot. A parent is a placed Part or an entry with an explicit ID,
+   * in any entry order. Explicit IDs must not be held by a placed Part or another
+   * entry; a numeric one moves nextId beyond it (never back), and entries without
+   * an ID are then numbered from nextId in entry order. Collisions are checked per
+   * collisionPolicy, against the placed Parts and the entries placed before (parents
+   * first, then entry order). The placed state is checked once, after the batch: the
+   * Parts placed before it need not be consistent on their own, and the graph is
+   * rebuilt from parent links, as in every edit, so it may lack their nodes and
+   * joints but must not hold other edges (unsupported_graph). A placed parent that
+   * gains a child is replaced by a copy that shares its geometry, collider and
+   * connections (reacquire it); the replaced Part object is not changed, so Parts
+   * may be shared with another Aggregation. Nothing changes on failure.
+   * JS-specific: GH places Parts one at a time.
+   * @param {import('../types/index.js').PartPlacementEntry[]} entries Nonempty
+   * @returns {import('../types/index.js').WorkflowResult<Part[]>} The placed Parts in
+   *   entry order, appended in that order after the existing Parts, or diagnostics
+   *   with an entries[i] path: invalid_selection, invalid_option, unknown_part,
+   *   invalid_id, duplicate_id, id_exhausted, cyclic_hierarchy, invalid_parent,
+   *   invalid_transform, unknown_parent, inactive_connection, unknown_connection,
+   *   no_matching_rule, collision; placed-state codes for the final check
+   */
+  placeParts(entries) {
+    return batchPlacement.placeParts(this, entries);
   }
 
   /**
