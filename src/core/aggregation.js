@@ -1,42 +1,13 @@
 /** WaspJS — Aggregation state and entry points. GH counterpart: src/wasp/core/aggregation.py. */
-import { ModelError, failure, success } from '../contracts/results.js';
-import { placementBlocked } from './geometry/placementCollision.js';
-import { planeToPlane } from './geometry/transforms.js';
+import { ModelError } from '../contracts/results.js';
 import { Graph } from './graph.js';
 import { readAggregation, writeAggregation } from './transport/aggregationModel.js';
 import { readPlacementData, writePlacementData } from './transport/placementData.js';
-import { attempt } from './aggregationResults.js';
-import {
-  connectParts,
-  descendantIds,
-  findPlacedPart,
-  releaseConnection,
-} from './aggregationState.js';
-import {
-  branchIds,
-  collectOpenConnections,
-  collectValidPlacements,
-  collisionReport,
-  connectionContacts,
-  freeConnections,
-} from './aggregationQueries.js';
-import {
-  addFirstRandomPart,
-  addRandomPart,
-  createRandom,
-  growRandom,
-} from './aggregationGrowth.js';
-import {
-  attachComponent,
-  detach,
-  editAssembly,
-  extractFragment,
-  insertFragment,
-  moveComponents,
-  placeDetached,
-  removeOnly,
-} from './aggregationEditing.js';
-import { findActiveRule, ruleIndexFor } from './ruleIndex.js';
+import * as editing from './aggregationEditing.js';
+import * as growth from './aggregationGrowth.js';
+import * as placement from './aggregationPlacement.js';
+import * as queries from './aggregationQueries.js';
+import { ruleIndexFor } from './ruleIndex.js';
 
 /**
  * Placed Parts grown from base definitions through directed rules, with collision checks.
@@ -52,9 +23,11 @@ export class Aggregation {
    */
   constructor(name, parts, rules, randomSeed = null, mode = 0) {
     this.name = name;
+    /** @type {Record<string, Part>} Base definitions by name */
     this.parts = {};
     for (const part of parts) this.parts[part.name] = part;
     this.rules = rules;
+    /** @type {Part[]} Placed Parts in sequence order */
     this.aggregatedParts = [];
     this.graph = new Graph();
     this.mode = mode;
@@ -67,16 +40,17 @@ export class Aggregation {
      * @type {'enforce'|'off'}
      */
     this.collisionPolicy = 'enforce';
+    /** @type {Part[]} Parts removed by the last removal edit */
     this.removedParts = [];
-    /** @internal Unknown record keys, including field and catalog, written back unchanged. */
+    /** @internal @private Unknown record keys, including field and catalog, written back unchanged. */
     this._extraData = {};
-    /** @internal Unknown placement-record keys, written back by toPlacementData. */
+    /** @internal @private Unknown placement-record keys, written back by toPlacementData. */
     this._placementExtraData = {};
     this.randomSeed = randomSeed === null ? Date.now() : randomSeed;
-    this.randomFn = createRandom(this.randomSeed);
+    this.randomFn = growth.createRandom(this.randomSeed);
     /** @type {Set<string>|null} When non-null, only these part names may be placed randomly. */
     this.activePartTypes = null;
-    /** @internal Monotonic numeric ID counter; an unsafe next value means allocation is exhausted. */
+    /** @internal @private Monotonic ID counter; an unsafe value means allocation is exhausted. */
     this._nextId = 0;
   }
 
@@ -215,7 +189,7 @@ export class Aggregation {
    * @throws {ModelError} The parent chain is cyclic or names a missing Part
    */
   getComponentIds(partId) {
-    return branchIds(this, partId, true);
+    return queries.branchIds(this, partId, true);
   }
 
   /**
@@ -225,7 +199,7 @@ export class Aggregation {
    * @returns {Array<number|string>}
    */
   getBranchIds(partId) {
-    return branchIds(this, partId);
+    return queries.branchIds(this, partId);
   }
 
   /**
@@ -234,13 +208,7 @@ export class Aggregation {
    * @returns {import('../types/index.js').WorkflowResult<Part>} Registered Part or diagnostics
    */
   placeFirstPart(partName) {
-    return attempt(() => {
-      if (this.aggregatedParts.length > 0) return failure('not_empty', 'Aggregation is not empty');
-      if (!Object.hasOwn(this.parts, partName))
-        return failure('unknown_part', `Part "${partName}" has no base definition`);
-      if (!this._canAllocateId()) return failure('id_exhausted', 'Part ID range exhausted');
-      return success(this._registerPart(this.parts[partName].copy()));
-    });
+    return placement.placeFirst(this, partName);
   }
 
   /**
@@ -253,25 +221,7 @@ export class Aggregation {
    * @returns {import('../types/index.js').WorkflowResult<Part>} Registered Part or diagnostics
    */
   placePartAtConnection(parentPartId, connectionId, partName, connectionBId) {
-    return attempt(() => {
-      const parent = findPlacedPart(this, parentPartId);
-      if (!parent) return failure('unknown_parent', 'Parent part not found');
-      if (!parent.activeConnections.includes(connectionId))
-        return failure('inactive_connection', 'Connection is not active on parent');
-      if (!Object.hasOwn(this.parts, partName))
-        return failure('unknown_part', `Part "${partName}" has no base definition`);
-      const basePart = this.parts[partName];
-      if (!findActiveRule(parent.connections[connectionId], partName, connectionBId))
-        return failure('no_matching_rule', 'No matching rule for this placement');
-      if (!this._canAllocateId()) return failure('id_exhausted', 'Part ID range exhausted');
-      const transform = planeToPlane(
-        basePart.connections[connectionBId].flipPlane,
-        parent.connections[connectionId].plane
-      );
-      const part = basePart.transform(transform);
-      if (this._checkCollision(part)) return failure('collision', 'Collision detected');
-      return success(this._registerPart(part, parent, connectionId, connectionBId));
-    });
+    return placement.placeAtConnection(this, parentPartId, connectionId, partName, connectionBId);
   }
 
   /**
@@ -281,36 +231,25 @@ export class Aggregation {
    * @returns {import('../types/index.js').WorkflowResult<Part>} Registered Part or diagnostics
    */
   placeDetachedPart(partName, transform = null) {
-    return placeDetached(this, partName, transform);
+    return editing.placeDetached(this, partName, transform);
   }
 
   /**
-   * Commit one prepared Part: ID, parent joint, slot occupancy and graph. Shared by
-   * every placement strategy.
+   * Commit one prepared Part: ID, parent joint, slot occupancy and graph.
    * @internal
-   * @param {Part} part Prepared Part in its placed pose
-   * @param {Part|null} [parent=null]
-   * @param {number|null} [connectionId=null] Slot on the parent
-   * @param {number|null} [childConnectionId=null] Slot on the new Part
+   * @private
    * @returns {Part}
    * @throws {ModelError} id_exhausted
    */
   _registerPart(part, parent = null, connectionId = null, childConnectionId = null) {
-    if (!this._canAllocateId()) throw new ModelError('Part ID range exhausted', 'id_exhausted');
-    part.resetPart(this.ruleIndex);
-    part.id = this._nextId++;
-    if (parent) connectParts(parent, connectionId, part, childConnectionId);
-    this.aggregatedParts.push(part);
-    this.graph.addNode(part.id);
-    if (parent) this.graph.addEdge(parent.id, part.id, connectionId, childConnectionId);
-    return part;
+    return placement.registerPart(this, part, parent, connectionId, childConnectionId);
   }
 
   /**
    * Whether another numeric ID can be allocated. JS-specific guard: Python integers
-   * have no safe-integer limit. Callers stop before random draws or registration
-   * rather than reusing or renumbering IDs.
+   * have no safe-integer limit.
    * @internal
+   * @private
    * @returns {boolean}
    */
   _canAllocateId() {
@@ -318,30 +257,13 @@ export class Aggregation {
   }
 
   /**
-   * Check a candidate's primary collider against every placed Part, as in GH mode 0.
-   * GH-Wasp difference: the JS surface-only contract has no GH center-overlap gate.
-   * Every collider is tested, since JS dim comes from display geometry and is not a
-   * safe radius for off-center or larger collider meshes. coll_check=false or the
-   * 'off' collision policy skips it.
+   * Whether the collision policy blocks a placement candidate.
    * @internal
-   * @param {Part|{collider: Collider, geo: import('three').Mesh}} candidate A placed
-   *   Part, or a placement probe with the same collider and display mesh
-   * @param {object} [obstacles] Obstacle cache of aggregatedParts for one query
-   * @returns {boolean} True when blocked
-   * @throws {ModelError} invalid_option for an unknown collisionPolicy
+   * @private
+   * @returns {boolean}
    */
   _checkCollision(candidate, obstacles) {
-    if (this.collisionPolicy !== 'enforce' && this.collisionPolicy !== 'off')
-      throw new ModelError(
-        `Unknown collision policy: ${this.collisionPolicy}`,
-        'invalid_option',
-        'collisionPolicy'
-      );
-    return (
-      this.collisionCheck &&
-      this.collisionPolicy === 'enforce' &&
-      placementBlocked(candidate, this.aggregatedParts, obstacles)
-    );
+    return placement.checkCollision(this, candidate, obstacles);
   }
 
   /**
@@ -351,7 +273,7 @@ export class Aggregation {
    * @returns {import('../types/index.js').WorkflowResult<import('../types/index.js').GrowthProgress>} Progress and optional stop warning
    */
   aggregateRandom(num) {
-    return growRandom(this, num);
+    return growth.growRandom(this, num);
   }
 
   /**
@@ -360,7 +282,7 @@ export class Aggregation {
    * @returns {import('../types/index.js').WorkflowResult<Part>} Registered Part or diagnostics
    */
   addFirstPartToAggregation() {
-    return addFirstRandomPart(this);
+    return growth.addFirstRandomPart(this);
   }
 
   /**
@@ -370,7 +292,7 @@ export class Aggregation {
    * @returns {import('../types/index.js').WorkflowResult<Part>} Registered Part or diagnostics
    */
   addPartToAggregation() {
-    return addRandomPart(this);
+    return growth.addRandomPart(this);
   }
 
   /**
@@ -390,26 +312,7 @@ export class Aggregation {
    * @returns {import('../types/index.js').WorkflowResult<Part[]>} Removed Parts or diagnostics
    */
   removePartFromAggregation(partId) {
-    return attempt(() => {
-      if (!findPlacedPart(this, partId))
-        return failure('unknown_part', 'Part to remove was not found', 'partId');
-      const removedIds = descendantIds(this, partId);
-      this.removedParts = this.aggregatedParts.filter((part) => removedIds.has(part.id));
-      for (const part of this.removedParts) {
-        const parent =
-          part.parent === null || removedIds.has(part.parent)
-            ? null
-            : findPlacedPart(this, part.parent);
-        if (parent) {
-          parent.children = parent.children.filter((id) => !removedIds.has(id));
-          releaseConnection(parent, part.connOnParent);
-        }
-        this.graph.removeNode(part.id);
-      }
-      const kept = this.aggregatedParts.filter((part) => !removedIds.has(part.id));
-      this.aggregatedParts.splice(0, this.aggregatedParts.length, ...kept);
-      return success([...this.removedParts]);
-    });
+    return editing.removeBranch(this, partId);
   }
 
   /**
@@ -418,7 +321,7 @@ export class Aggregation {
    * @returns {import('../types/index.js').WorkflowResult<Part>} Detached root or diagnostics
    */
   disconnectPart(partId) {
-    return editAssembly(this, (context) => detach(context, partId));
+    return editing.editAssembly(this, (context) => editing.detach(context, partId));
   }
 
   /**
@@ -427,7 +330,7 @@ export class Aggregation {
    * @returns {import('../types/index.js').WorkflowResult<Part>} Removed Part or diagnostics
    */
   removePartOnly(partId) {
-    return removeOnly(this, partId);
+    return editing.removeOnly(this, partId);
   }
 
   /**
@@ -437,7 +340,7 @@ export class Aggregation {
    * @returns {import('../types/index.js').WorkflowResult<Part[]>} Moved Parts or diagnostics
    */
   transformComponents(partIds, delta) {
-    return moveComponents(this, partIds, delta);
+    return editing.moveComponents(this, partIds, delta);
   }
 
   /**
@@ -450,7 +353,7 @@ export class Aggregation {
    * @returns {import('../types/index.js').WorkflowResult<Part[]>} Moved Parts or diagnostics
    */
   attachComponent(sourcePartId, sourceConnectionId, parentPartId, parentConnectionId) {
-    return attachComponent(
+    return editing.attachComponent(
       this,
       sourcePartId,
       sourceConnectionId,
@@ -466,7 +369,7 @@ export class Aggregation {
    * @returns {import('../types/index.js').WorkflowResult<import('../types/index.js').AssemblyFragment>}
    */
   extractFragment(partIds) {
-    return extractFragment(this, partIds);
+    return editing.extractFragment(this, partIds);
   }
 
   /**
@@ -474,10 +377,10 @@ export class Aggregation {
    * Rule tables are rebuilt from the current rules.
    * @param {import('../types/index.js').AssemblyFragment} fragment Value from extractFragment
    * @param {import('three').Matrix4} [delta] Positive-rigid world offset; identity by default
-   * @returns {import('../types/index.js').WorkflowResult<{parts: Part[], idMap: Map<number|string, number>}>}
+   * @returns {import('../types/index.js').WorkflowResult<import('../types/index.js').FragmentInsertion>}
    */
   insertFragment(fragment, delta) {
-    return insertFragment(this, fragment, delta);
+    return editing.insertFragment(this, fragment, delta);
   }
 
   /**
@@ -487,7 +390,7 @@ export class Aggregation {
    * @returns {OpenConnection[]}
    */
   getOpenConnections() {
-    return collectOpenConnections(this.aggregatedParts);
+    return queries.collectOpenConnections(this.aggregatedParts);
   }
 
   /**
@@ -497,8 +400,7 @@ export class Aggregation {
    * @returns {OpenConnection[]}
    */
   getOpenConnectionsForPart(parentPartId) {
-    const part = findPlacedPart(this, parentPartId);
-    return collectOpenConnections(part ? [part] : []);
+    return queries.partOpenConnections(this, parentPartId);
   }
 
   /**
@@ -508,7 +410,7 @@ export class Aggregation {
    * @returns {PlacementOption[]}
    */
   getValidPlacementsForPart(partName) {
-    return collectValidPlacements(this, partName, this.aggregatedParts);
+    return queries.collectValidPlacements(this, partName, this.aggregatedParts);
   }
 
   /**
@@ -518,8 +420,7 @@ export class Aggregation {
    * @returns {PlacementOption[]}
    */
   getValidPlacementsAtParent(partName, parentPartId) {
-    const parent = findPlacedPart(this, parentPartId);
-    return collectValidPlacements(this, partName, parent ? [parent] : []);
+    return queries.validPlacementsAt(this, partName, parentPartId);
   }
 
   /**
@@ -530,14 +431,7 @@ export class Aggregation {
    * @returns {PlacementOption[]}
    */
   getValidPlacementsAtConnection(partName, parentPartId, connectionId) {
-    const parent = findPlacedPart(this, parentPartId);
-    if (
-      !parent ||
-      !parent.activeConnections.includes(connectionId) ||
-      !parent.connections[connectionId]
-    )
-      return [];
-    return collectValidPlacements(this, partName, [parent], [connectionId]);
+    return queries.validPlacementsAt(this, partName, parentPartId, [connectionId]);
   }
 
   /**
@@ -557,7 +451,7 @@ export class Aggregation {
    * @throws {ModelError} Invalid flag, tolerance, graph or connection origin
    */
   checkBlockedConnections(part, connectionsOnly = false, customGraph = null, tolerance = 0.002) {
-    return freeConnections(this, part, connectionsOnly, customGraph, tolerance);
+    return queries.freeConnections(this, part, connectionsOnly, customGraph, tolerance);
   }
 
   /**
@@ -572,42 +466,30 @@ export class Aggregation {
    * Same-ID Parts are skipped.
    * JS-specific query. It complements GH check_blocked_connections
    * (checkBlockedConnections), which closes indices by origin distance alone.
-   * @param {object} [options]
-   * @param {Part|null} [options.part=null] Match only this Part's connections
-   * @param {number} [options.tolerance=0.002] Strict origin distance in model units
-   * @param {number} [options.angleTolerance=1e-5] Radians between one normal and the
-   *   reversed other
-   * @param {boolean} [options.checkRules=false] Keep only pairs that a rule permits in
-   *   either direction, by part names and connection indices in ruleIndex; Rule.active
-   *   and per-slot activeRules are not consulted
+   * @param {import('../types/index.js').ContactOptions} [options] Defaults: part null,
+   *   tolerance 0.002, angleTolerance 1e-5, checkRules false
    * @returns {ConnectionContact[]} Sorted by first Part, first connection, then second
    *   Part in sequence order; without a part, firstId precedes secondId in sequence
    * @throws {ModelError} invalid_option, or invalid_plane for a nonfinite origin
    */
   getConnectionContacts(options = {}) {
-    return connectionContacts(this, options);
+    return queries.connectionContacts(this, options);
   }
 
   /**
    * Read-only pairwise collider blockage, independent of the collisionCheck flag.
    * Multi-variant results are directed availability checks, not every touching pair.
-   * @returns {Array<{firstId: number|string, secondId: number|string, firstBlocked: boolean, secondBlocked: boolean}>}
+   * @returns {import('../types/index.js').CollisionReportEntry[]}
    */
   getCollisionReport() {
-    return collisionReport(this);
+    return queries.collisionReport(this);
   }
 }
 
-/** @typedef {import('./collider.js').Collider} Collider */
-
-/** @typedef {import('./aggregationQueries.js').OpenConnection} OpenConnection */
-
-/** @typedef {import('../types/index.js').PlacementOption} PlacementOption */
-
-/** @typedef {import('./part.js').Part} Part */
-
-/** @typedef {import('./rule.js').Rule} Rule */
-
-/** @typedef {import('./ruleIndex.js').RuleIndex} RuleIndex */
-
-/** @typedef {import('../types/index.js').ConnectionContact} ConnectionContact */
+/**
+ * @import { Collider } from './collider.js'
+ * @import { Part } from './part.js'
+ * @import { Rule } from './rule.js'
+ * @import { RuleIndex } from './ruleIndex.js'
+ * @import { ConnectionContact, OpenConnection, PlacementOption } from '../types/index.js'
+ */

@@ -2,15 +2,22 @@
 import * as THREE from 'three';
 import * as CameraControlsModule from 'camera-controls';
 
+/** @type {typeof import('camera-controls').default} */
 const CameraControls = CameraControlsModule.default?.default?.install
   ? CameraControlsModule.default.default
   : CameraControlsModule.default?.install
     ? CameraControlsModule.default
     : CameraControlsModule;
 
-CameraControls.install({ THREE });
+// camera-controls needs the Three.js classes once; installing on first use keeps
+// importing the package free of side effects.
+let isCameraControlsInstalled = false;
 
-// A CSS selector or an element; null when nothing is found.
+/**
+ * A CSS selector or an element; null when nothing is found.
+ * @param {string|HTMLElement|null|undefined} target
+ * @returns {HTMLElement|null}
+ */
 function resolveElement(target) {
   return typeof target === 'string' ? document.querySelector(target) : (target ?? null);
 }
@@ -25,15 +32,14 @@ export class Visualizer {
    * @throws {Error} No container can be resolved or WebGL renderer creation fails
    */
   constructor(containerId = '#threejs-container', parentContainerId = containerId) {
-    this.container = resolveElement(containerId);
-    this.parentContainer = resolveElement(parentContainerId) || this.container;
-
-    if (!this.container) {
+    const container = resolveElement(containerId);
+    if (!container) {
       throw new Error('Visualizer container element not found.');
     }
-    if (!this.parentContainer) {
-      throw new Error('Visualizer parent container element not found.');
-    }
+    /** @type {HTMLElement} Element that holds the renderer canvas */
+    this.container = container;
+    /** @type {HTMLElement} Element whose size the renderer follows */
+    this.parentContainer = resolveElement(parentContainerId) || container;
 
     const { width, height } = containerSize(this.parentContainer, this.container);
     this.width = width;
@@ -52,13 +58,20 @@ export class Visualizer {
 
     this.clock = new THREE.Clock();
 
+    if (!isCameraControlsInstalled) {
+      CameraControls.install({ THREE });
+      isCameraControlsInstalled = true;
+    }
+    /** @type {import('camera-controls').default} */
     this.cameraControls = new CameraControls(this.camera, this.renderer.domElement);
     this.cameraControls.minDistance = 20;
     this.cameraControls.maxDistance = 350;
     this.cameraControls.update();
 
     this.scene.userData = { camera: this.camera, controls: this.cameraControls };
+    /** @internal @private @type {number|null} */
     this._animationFrameId = null;
+    /** @internal @private */
     this._onResize = this.onWindowResize.bind(this);
     this.initLights();
     this.animate();

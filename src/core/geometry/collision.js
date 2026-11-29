@@ -1,14 +1,9 @@
 /** WaspJS — model-space collision caches and surface predicates; JS adapters for Rhino Intersection. */
 import * as THREE from 'three';
-import { MeshBVH, acceleratedRaycast } from 'three-mesh-bvh';
+import { MeshBVH } from 'three-mesh-bvh';
 
 import { ModelError } from '../../contracts/results.js';
 import { localMatrix } from './meshes.js';
-
-// BVH-accelerated raycasting for Three.js meshes; JS-specific setup.
-if (THREE.Mesh.prototype.raycast !== acceleratedRaycast) {
-  THREE.Mesh.prototype.raycast = acceleratedRaycast;
-}
 
 // Private model-space geometry per mesh. Original attributes, indices and BVH caches
 // stay owned by their callers. A new pose or a needsUpdate attribute rebuilds it.

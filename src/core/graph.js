@@ -15,7 +15,7 @@ export class Graph {
   constructor() {
     /** @type {Record<string, Record<string, import('../types/index.js').GraphEdge>>} */
     this.graphDictionary = {};
-    /** @internal Unknown wire edge keys by start and end node ID, written back unchanged. */
+    /** @internal @private Unknown wire edge keys by start and end node ID, written back unchanged. */
     this._extraData = {};
   }
 
@@ -206,7 +206,26 @@ export class Graph {
     );
   }
 
-  /** @param {boolean} [flatten=true] @returns {Array} Directed pairs, optionally grouped per node. */
+  /**
+   * Directed `[start, end]` ID pairs, flat or grouped per start node.
+   * @overload
+   * @param {true} [flatten=true]
+   * @returns {Array<[number|string, number|string]>}
+   */
+  /**
+   * @overload
+   * @param {false} flatten
+   * @returns {Array<Array<[number|string, number|string]>>}
+   */
+  /**
+   * @overload
+   * @param {boolean} flatten
+   * @returns {Array<[number|string, number|string]>|Array<Array<[number|string, number|string]>>}
+   */
+  /**
+   * @param {boolean} [flatten=true]
+   * @returns {Array<[number|string, number|string]>|Array<Array<[number|string, number|string]>>}
+   */
   getEdges(flatten = true) {
     const groups = Object.values(this.graphDictionary).map((neighbours) =>
       Object.values(neighbours).map((edge) => [edge.start, edge.end])
@@ -215,8 +234,25 @@ export class Graph {
   }
 
   /**
+   * Runtime edge copies `{ start, end, connStart, connEnd }`, flat or grouped per
+   * start node.
+   * @overload
+   * @param {true} [flatten=true]
+   * @returns {GraphEdge[]}
+   */
+  /**
+   * @overload
+   * @param {false} flatten
+   * @returns {GraphEdge[][]}
+   */
+  /**
+   * @overload
+   * @param {boolean} flatten
+   * @returns {GraphEdge[]|GraphEdge[][]}
+   */
+  /**
    * @param {boolean} [flatten=true]
-   * @returns {Array} Runtime edge copies `{ start, end, connStart, connEnd }`, optionally grouped per node
+   * @returns {GraphEdge[]|GraphEdge[][]}
    */
   getEdgesAttributes(flatten = true) {
     const groups = Object.values(this.graphDictionary).map((neighbours) =>
@@ -244,3 +280,5 @@ function edgeExtras(graph, node) {
   if (!Object.hasOwn(graph._extraData, node)) setOwn(graph._extraData, node, {});
   return graph._extraData[node];
 }
+
+/** @import { GraphEdge } from '../types/index.js' */

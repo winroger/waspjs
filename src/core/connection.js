@@ -31,9 +31,11 @@ export class Connection {
     this.part = part;
     this.id = id;
 
+    /** @type {import('./rule.js').Rule[]} Rules that start at this connection */
     this.rulesTable = [];
+    /** @type {number[]} Usable indices into rulesTable */
     this.activeRules = [];
-    /** @internal Unknown record keys, written back unchanged. */
+    /** @internal @private Unknown record keys, written back unchanged. */
     this._extraData = {};
   }
 

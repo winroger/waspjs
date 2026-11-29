@@ -53,5 +53,8 @@ jobs:
       - name: Build library
         run: npm run build
 
+      - name: Check published types
+        run: npm run check:types
+
       - name: Publish webwaspjs (Trusted Publishing)
         run: npm publish --access public

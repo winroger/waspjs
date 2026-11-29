@@ -25,7 +25,7 @@ export class RuleIndex {
     this.rules = rules;
     /** rules.length when the index was built. */
     this.size = rules.length;
-    /** @internal partA → connectionA → Rule[] */
+    /** @internal @private partA → connectionA → Rule[] */
     this._byStart = new Map();
     // forEach skips holes, as Array.prototype.filter does in generateRulesTable.
     rules.forEach((rule) => {
@@ -115,8 +115,8 @@ export function rulePermits(parent, connectionOnParent, child, connectionOnChild
   );
 }
 
-/** @typedef {import('./connection.js').Connection} Connection */
+/** @import { Connection } from './connection.js' */
 
-/** @typedef {import('./part.js').Part} Part */
+/** @import { Part } from './part.js' */
 
-/** @typedef {import('./rule.js').Rule} Rule */
+/** @import { Rule } from './rule.js' */

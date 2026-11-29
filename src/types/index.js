@@ -1,9 +1,16 @@
-/** WaspJS — JSDoc shapes of wire records and runtime values; editor documentation only. */
+/** WaspJS — JSDoc shapes of wire records and runtime values; type-only, re-exported by index.js. */
 /**
  * Owned runtime editing value, not a wire record or runtime checkpoint. Created by
  * Aggregation.extractFragment and accepted only by a matching library installation.
  * @typedef {Object} AssemblyFragment
  * @property {import('../core/part.js').Part[]} parts Independent selected instances
+ */
+
+/**
+ * Result value of Aggregation.insertFragment.
+ * @typedef {Object} FragmentInsertion
+ * @property {import('../core/part.js').Part[]} parts Inserted Parts in fragment order
+ * @property {Map<number|string, number>} idMap Fragment Part ID to new Part ID
  */
 
 /**
@@ -152,13 +159,14 @@
  * @property {number|null} rnd_seed
  * @property {unknown} [mode] Stored GH mode
  * @property {boolean} [coll_check]
- * @property {Array<Object>|null} [field] Kept GH scalar Field records
+ * @property {Array<Record<string, unknown>>|null} [field] Kept GH scalar Field records
  * @property {Record<string, Record<string, GraphEdgeData>>} [graph]
  * @property {boolean} [include_aggr_geo]
  * @property {Record<string, PartData>|Array<PartData>} [aggregated_parts]
  * @property {Array<number|string>} [aggregated_parts_sequence]
- * @property {Array<Object>} [global_constraints] Kept GH global constraint records
- * @property {Object|null} [catalog] Kept GH PartCatalog record
+ * @property {Array<Record<string, unknown>>} [global_constraints] Kept GH global constraint
+ *   records
+ * @property {Record<string, unknown>|null} [catalog] Kept GH PartCatalog record
  */
 
 /**
@@ -174,12 +182,36 @@
  */
 
 /**
+ * Open connection slot returned by Aggregation.getOpenConnections. The plane and
+ * rules are live references.
+ * @typedef {Object} OpenConnection
+ * @property {number|string} partId
+ * @property {number} connectionId Index into the Part's connections
+ * @property {import('../core/plane.js').Plane} plane
+ * @property {string} type
+ * @property {import('../core/rule.js').Rule[]} rules Usable rules selected by activeRules
+ */
+
+/**
+ * Pairwise collider blockage entry of Aggregation.getCollisionReport.
+ * @typedef {Object} CollisionReportEntry
+ * @property {number|string} firstId
+ * @property {number|string} secondId
+ * @property {boolean} firstBlocked The first Part's collider is blocked by the second
+ * @property {boolean} secondBlocked The second Part's collider is blocked by the first
+ */
+
+/**
  * Options of Aggregation.getConnectionContacts.
  * @typedef {Object} ContactOptions
- * @property {import('../core/part.js').Part|null} [part]
- * @property {number} [tolerance]
- * @property {number} [angleTolerance]
- * @property {boolean} [checkRules]
+ * @property {import('../core/part.js').Part|null} [part] Match only this Part's
+ *   connections; null by default
+ * @property {number} [tolerance] Strict origin distance in model units; 0.002 by default
+ * @property {number} [angleTolerance] Radians between one normal and the reversed
+ *   other; 1e-5 by default
+ * @property {boolean} [checkRules] Keep only pairs that a rule permits in either
+ *   direction, by part names and connection indices in ruleIndex; Rule.active and
+ *   per-slot activeRules are not consulted. False by default
  */
 
 /**

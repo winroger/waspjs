@@ -32,6 +32,38 @@ export function collectOpenConnections(parts) {
 }
 
 /**
+ * Open connection slots of one placed Part; unknown IDs return [].
+ * @internal
+ * @param {Aggregation} aggregation
+ * @param {number|string} partId
+ * @returns {OpenConnection[]}
+ */
+export function partOpenConnections(aggregation, partId) {
+  const part = findPlacedPart(aggregation, partId);
+  return collectOpenConnections(part ? [part] : []);
+}
+
+/**
+ * Collision-free placements at one parent, or at selected slots of it. An unknown
+ * parent, or a selected slot that is not open, returns [].
+ * @internal
+ * @param {Aggregation} aggregation
+ * @param {string} partName Base definition name
+ * @param {number|string} parentPartId
+ * @param {number[]} [connectionIds] Selected slots; omitted means every open slot
+ * @returns {PlacementOption[]}
+ */
+export function validPlacementsAt(aggregation, partName, parentPartId, connectionIds) {
+  const parent = findPlacedPart(aggregation, parentPartId);
+  if (
+    !parent ||
+    connectionIds?.some((id) => !parent.activeConnections.includes(id) || !parent.connections[id])
+  )
+    return [];
+  return collectValidPlacements(aggregation, partName, [parent], connectionIds);
+}
+
+/**
  * Enumerate collision-free candidates in the supplied scope, in parent, slot and
  * rule order. Partial GH counterpart: Aggregation.compute_possible_children; JS
  * also filters by base Part and reports placement metadata.
@@ -105,7 +137,7 @@ function collisionProbe(basePart, transform) {
  * collision enforcement.
  * @internal
  * @param {Aggregation} aggregation
- * @returns {Array<{firstId: number|string, secondId: number|string, firstBlocked: boolean, secondBlocked: boolean}>}
+ * @returns {import('../types/index.js').CollisionReportEntry[]}
  */
 export function collisionReport(aggregation) {
   const report = [];
@@ -295,14 +327,15 @@ export function branchIds(aggregation, id, wholeComponent = false) {
   return aggregation.aggregatedParts.filter((part) => ids.has(part.id)).map((part) => part.id);
 }
 
-/** @typedef {import('./aggregation.js').Aggregation} Aggregation */
+/** @import { Aggregation } from './aggregation.js' */
 
-/** @typedef {import('./part.js').Part} Part */
+/** @import { Part } from './part.js' */
 
-/** @typedef {{partId: number|string, connectionId: number, plane: import('./plane.js').Plane, type: string, rules: import('./rule.js').Rule[]}} OpenConnection */
-
-/** @typedef {import('../types/index.js').PlacementOption} PlacementOption */
-
-/** @typedef {import('../types/index.js').ContactOptions} ContactOptions */
-
-/** @typedef {import('../types/index.js').ConnectionContact} ConnectionContact */
+/**
+ * @import {
+ *   ConnectionContact,
+ *   ContactOptions,
+ *   OpenConnection,
+ *   PlacementOption,
+ * } from '../types/index.js'
+ */
