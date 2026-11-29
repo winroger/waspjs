@@ -78,14 +78,15 @@ describe('public workflow result policy', () => {
     });
   });
 
-  it('returns target-adjustment progress and invokes the viewer after each successful model edit', async () => {
+  it('returns target-adjustment progress and invokes the viewer after each successful model edit', () => {
     const a = assembly();
     a.placeFirstPart('A');
     const view = {
       addEntity: vi.fn(),
       removeEntity: vi.fn((part) => expect(a.getParts()).not.toContain(part)),
     };
-    const result = await a.modifyParts(0, view);
+    const result = a.modifyParts(0, view);
+    expect(result).not.toBeInstanceOf(Promise);
     expect(result.value).toMatchObject({
       target: 0,
       count: 0,
@@ -95,13 +96,13 @@ describe('public workflow result policy', () => {
     });
     expect(result.value.removed).toHaveLength(1);
     expect(view.removeEntity).toHaveBeenCalledTimes(1);
-    expect(await a.modifyParts(-1, view)).toMatchObject({
+    expect(a.modifyParts(-1, view)).toMatchObject({
       value: null,
       diagnostics: [{ code: 'invalid_count' }],
     });
   });
 
-  it('propagates unexpected implementation errors instead of diagnosing user input', async () => {
+  it('propagates unexpected implementation errors instead of diagnosing user input', () => {
     const a = assembly();
     const bug = Object.assign(new Error('unexpected implementation failure'), { code: 'HOST_BUG' });
     vi.spyOn(a.parts.A, 'copy').mockImplementation(() => {
@@ -118,13 +119,13 @@ describe('public workflow result policy', () => {
     }
     const host = assembly();
     host.placeFirstPart('A');
-    await expect(
+    expect(() =>
       host.modifyParts(0, {
         removeEntity() {
           throw bug;
         },
       })
-    ).rejects.toThrow(bug);
+    ).toThrow(bug);
   });
 
   it('keeps technical constructors/decoders and pure getters direct', () => {

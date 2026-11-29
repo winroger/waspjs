@@ -185,7 +185,7 @@ describe('geometric free slots', () => {
   it('transforms Smart values in real manual docking, preserving stored slot frames and the base', () => {
     const attribute = clone(corpus.attributes.find((a) => a.name === 'typed_point'));
     const p = Part.fromData({ ...clone(dockingCorpus.parts[0]), attributes: [attribute] });
-    const a = new Aggregation('dock-smart', [p], api.generateRules([p]).value, 42);
+    const a = new Aggregation('dock-smart', [p], api.generateRules({ parts: [p] }).value, 42);
     a.placeFirstPart('A');
     const result = a.placePartAtConnection(0, 0, 'A', 1);
     expect(result.value !== null).toBe(true);

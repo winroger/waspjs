@@ -5,6 +5,18 @@ import { Aggregation } from '../index.js';
 import { fixture, definition, translation, chain, state, roundtrip } from './helpers/editing.js';
 
 describe('staged topology primitives', () => {
+  it('edits and queries a 1,000-Part chain with indexed lookups', () => {
+    const a = chain(fixture(), 1000);
+    const start = Date.now();
+    expect(a.getComponentIds(999)).toHaveLength(1000);
+    expect(a.disconnectPart(500).value.id).toBe(500);
+    expect(a.getBranchIds(500)).toHaveLength(500);
+    const ids = a.getParts().map((part) => part.id);
+    expect(a.transformComponents(ids, translation(0, 0, 5)).value).toHaveLength(1000);
+    expect(a.getValidPlacementsForPart('A')).toHaveLength(8);
+    // Generous bound: the quadratic lookups took several hundred milliseconds here.
+    expect(Date.now() - start).toBeLessThan(2000);
+  });
   it('places multiple roots at cumulative poses with transformed bases and independent meshes', () => {
     const base = definition().transform(translation(10));
     const a = fixture({ parts: [base] });

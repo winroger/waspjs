@@ -30,9 +30,29 @@ describe('generateRules', () => {
     },
   ];
   it('generates type-aware rules when useTypes is true', () => {
-    const rules = generateRules(parts, true, true, true).value;
+    const rules = generateRules({
+      parts,
+      selfPart: true,
+      selfConnection: true,
+      useTypes: true,
+    }).value;
     expect(rules.length).toBe(8);
     rules.forEach((rule) => expect(rule).toBeInstanceOf(Rule));
+  });
+  it('takes one options object and applies GH defaults to omitted or null flags', () => {
+    const defaults = generateRules({ parts }).value.map((rule) => rule.toData());
+    expect(defaults).toHaveLength(16);
+    expect(
+      generateRules({ parts, selfPart: null, useTypes: null, grammar: null }).value.map((rule) =>
+        rule.toData()
+      )
+    ).toEqual(defaults);
+    expect(generateRules({ parts, grammar: ['x>y'] }).value).toHaveLength(4);
+    expect(generateRules(parts).diagnostics.map(({ code }) => code)).toEqual(['invalid_options']);
+    expect(generateRules({ parts, self: true })).toMatchObject({
+      value: null,
+      diagnostics: [{ code: 'unsupported_option', path: 'self' }],
+    });
   });
 });
 describe('collider bounds checks', () => {

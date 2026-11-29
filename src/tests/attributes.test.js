@@ -220,7 +220,7 @@ describe('Part attribute integration', () => {
       ...clone(dockingCorpus.parts[0]),
       attributes: [clone(corpus.attributes[1].data)],
     });
-    const a = new Aggregation('dock', [part], api.generateRules([part]).value, 42);
+    const a = new Aggregation('dock', [part], api.generateRules({ parts: [part] }).value, 42);
     a.placeFirstPart('A');
     const placed = a.placePartAtConnection(0, 0, 'A', 1);
     expect(placed.value !== null).toBe(true);

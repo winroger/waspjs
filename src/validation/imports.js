@@ -1,55 +1,54 @@
-/**
- * WaspJS — explicit serialized Full/Light import checks.
- * JS-specific diagnostics; reconstruction/state integrity remain on core readers.
- */
+/** WaspJS — Full/Light import diagnostics before reconstruction; JS-specific checks. */
 import { ModelError, isExpectedError } from '../contracts/results.js';
 import { Plane } from '../core/plane.js';
 import { transformFromData } from '../core/transport/matrixData.js';
-import { validateRuleCreation } from './rules.js';
+import { validateRuleReferences } from './rules.js';
 import { assertPlaneDataRecord } from './geometry.js';
 import { hasErrors, issue, validateJson } from './common.js';
 
-const object = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-// GH records kept but not evaluated: scalar Fields, inventory and global constraints.
+const isRecord = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+/** GH records kept but not evaluated: scalar Fields, inventory and global constraints. */
 const unsupportedKeys = ['field', 'catalog', 'global_constraints'];
 
-/** @internal Check the complete token before legacy readers can truncate it. Not for Part IDs. */
+/** Read a connection index token whole, before a reader's parseInt could truncate it. Not for Part IDs. */
 function connectionIndex(value) {
   const number =
     typeof value === 'string' && /^[+-]?\d+$/.exec(value)?.[0] === value ? Number(value) : value;
   return Number.isSafeInteger(number) && number >= 0 ? number : NaN;
 }
 
-/** @internal Core Part readers accept integer strings. */
+/** Check active connection indices; Part readers accept integer strings. */
 function activeConnections(raw, path, diagnostics) {
   if (!Array.isArray(raw)) {
     issue(diagnostics, 'invalid_connections', path, 'Expected active connection indices');
     return;
   }
-  raw.forEach((value, i) => {
+  raw.forEach((value, index) => {
     if (!Number.isSafeInteger(connectionIndex(value)))
       issue(
         diagnostics,
         'invalid_connection_id',
-        `${path}[${i}]`,
+        `${path}[${index}]`,
         'Expected a nonnegative safe integer connection index'
       );
   });
 }
 
-/** @internal Preserve array/dictionary records and their actual input paths. */
-function records(value, path, diagnostics, optional = false) {
-  if (value == null && optional) return [];
-  if (!object(value) && !Array.isArray(value)) {
+/** List the records of an array or dictionary with their input paths. */
+function records(value, path, diagnostics, isOptional = false) {
+  if (value == null && isOptional) return [];
+  if (!isRecord(value) && !Array.isArray(value)) {
     issue(diagnostics, 'invalid_collection', path, 'Expected an array or record dictionary');
     return [];
   }
-  return (Array.isArray(value) ? Array.from(value, (v, i) => [i, v]) : Object.entries(value)).map(
-    ([key, raw]) => ({ raw, path: `${path}[${JSON.stringify(key)}]` })
-  );
+  const entries = Array.isArray(value)
+    ? Array.from(value, (item, index) => [index, item])
+    : Object.entries(value);
+  return entries.map(([key, raw]) => ({ raw, path: `${path}[${JSON.stringify(key)}]` }));
 }
 
-/** @internal Existing readers do not preserve unknown Connection/Collider/Rule/mesh keys. */
+/** Warn about unknown keys that the Connection, Collider, Rule and mesh readers drop. */
 function warnUnretained(raw, known, path, diagnostics) {
   for (const key of Object.keys(raw)) {
     if (!known.has(key))
@@ -63,15 +62,15 @@ function warnUnretained(raw, known, path, diagnostics) {
   }
 }
 
-/** @internal Transport names preserve legacy grammar; authoring-only restrictions do not apply. */
+/** Check a named record; transport names accept any nonempty string. */
 function named(raw, path, diagnostics) {
-  if (!object(raw)) {
+  if (!isRecord(raw)) {
     issue(diagnostics, 'invalid_record', path, 'Expected a record object');
     return false;
   }
   if (typeof raw.name !== 'string' || !raw.name.length)
     issue(diagnostics, 'invalid_name', `${path}.name`, 'Expected a nonempty string name');
-  // The current Aggregation name dictionary cannot own this prototype setter key.
+  // The Aggregation name dictionary cannot own this prototype setter key.
   if (raw.name === '__proto__')
     issue(
       diagnostics,
@@ -82,61 +81,68 @@ function named(raw, path, diagnostics) {
   return true;
 }
 
-/** @internal Check inline mesh shape without allocating runtime buffers or requiring solids. */
+/** Check inline mesh shape without allocating runtime buffers or requiring solids. */
 function meshData(raw, path, diagnostics) {
-  if (!object(raw) || !Array.isArray(raw.vertices) || !Array.isArray(raw.faces)) {
+  if (!isRecord(raw) || !Array.isArray(raw.vertices) || !Array.isArray(raw.faces)) {
     issue(diagnostics, 'invalid_mesh', path, 'Expected vertices/faces arrays');
     return;
   }
-  raw.vertices.forEach((v, i) => {
+  raw.vertices.forEach((vertex, index) => {
     if (
-      !Array.isArray(v) ||
-      v.length !== 3 ||
-      !v.every((n) => Number.isFinite(n) && Number.isFinite(Math.fround(n)))
+      !Array.isArray(vertex) ||
+      vertex.length !== 3 ||
+      !vertex.every(
+        (coordinate) => Number.isFinite(coordinate) && Number.isFinite(Math.fround(coordinate))
+      )
     )
       issue(
         diagnostics,
         'invalid_vertex',
-        `${path}.vertices[${i}]`,
+        `${path}.vertices[${index}]`,
         'Expected XYZ coordinates representable by finite Float32 mesh buffers'
       );
   });
-  raw.faces.forEach((face, i) => {
+  raw.faces.forEach((face, index) => {
     if (
       !Array.isArray(face) ||
       ![3, 4].includes(face.length) ||
-      face.some((n) => !Number.isSafeInteger(n) || n < 0 || n >= raw.vertices.length)
+      face.some(
+        (vertexIndex) =>
+          !Number.isSafeInteger(vertexIndex) ||
+          vertexIndex < 0 ||
+          vertexIndex >= raw.vertices.length
+      )
     )
       issue(
         diagnostics,
         'invalid_face',
-        `${path}.faces[${i}]`,
+        `${path}.faces[${index}]`,
         'Expected a triangle/quad of existing vertex indices'
       );
   });
   warnUnretained(raw, new Set(['vertices', 'faces']), path, diagnostics);
 }
 
-/** @internal Plane reader keeps GH X/Y and legacy opposite-Z normalization. */
+/** Check Connection records; the Plane reader keeps GH X/Y and an opposite-Z normalization. */
 function connections(raw, path, diagnostics) {
   if (!Array.isArray(raw)) {
     issue(diagnostics, 'invalid_connections', path, 'Expected serialized Connections');
     return;
   }
-  raw.forEach((c, i) => {
-    const at = `${path}[${i}]`;
-    if (!object(c)) {
+  raw.forEach((connection, index) => {
+    const at = `${path}[${index}]`;
+    if (!isRecord(connection)) {
       issue(diagnostics, 'invalid_connection', at, 'Expected a Connection record');
       return;
     }
-    if (typeof c.type !== 'string')
+    if (typeof connection.type !== 'string')
       issue(diagnostics, 'invalid_type', `${at}.type`, 'Expected a string type');
-    // -1 is the unassigned Connection sentinel; Part readers subsequently assign sequential IDs.
+    // -1 is the unassigned Connection sentinel; Part readers then assign sequential IDs.
     if (
-      c.id != null &&
-      c.id !== -1 &&
-      c.id !== '-1' &&
-      !Number.isSafeInteger(connectionIndex(c.id))
+      connection.id != null &&
+      connection.id !== -1 &&
+      connection.id !== '-1' &&
+      !Number.isSafeInteger(connectionIndex(connection.id))
     ) {
       issue(
         diagnostics,
@@ -146,35 +152,38 @@ function connections(raw, path, diagnostics) {
       );
     }
     try {
-      assertPlaneDataRecord(c.plane, `${at}.plane`);
-      Plane.fromData(c.plane);
+      assertPlaneDataRecord(connection.plane, `${at}.plane`);
+      Plane.fromData(connection.plane);
     } catch (error) {
       if (!isExpectedError(error)) throw error;
       issue(diagnostics, 'invalid_plane', `${at}.plane`, error.message);
     }
-    if (object(c.plane))
+    if (isRecord(connection.plane))
       warnUnretained(
-        c.plane,
+        connection.plane,
         new Set(['origin', 'xaxis', 'yaxis', 'zaxis']),
         `${at}.plane`,
         diagnostics
       );
-    warnUnretained(c, new Set(['plane', 'type', 'part', 'id']), at, diagnostics);
+    warnUnretained(connection, new Set(['plane', 'type', 'part', 'id']), at, diagnostics);
   });
 }
 
 /**
- * @internal Retain empty simple colliders on legacy import; no authoring fallback policy.
- * A kept additional collider skips the index range check: GH stores sentinel valid_connections.
+ * Check a Collider record; empty simple colliders are accepted. A kept additional
+ * collider skips the index range check, since GH stores sentinel valid_connections.
  */
-function colliderData(raw, path, diagnostics, kept = false) {
-  if (!object(raw)) {
+function colliderData(raw, path, diagnostics, isKept = false) {
+  if (!isRecord(raw)) {
     issue(diagnostics, 'invalid_collider', path, 'Expected a Collider record');
     return;
   }
   if (!Array.isArray(raw.geometry))
     issue(diagnostics, 'invalid_meshes', `${path}.geometry`, 'Expected a mesh array');
-  else raw.geometry.forEach((m, i) => meshData(m, `${path}.geometry[${i}]`, diagnostics));
+  else
+    raw.geometry.forEach((mesh, index) =>
+      meshData(mesh, `${path}.geometry[${index}]`, diagnostics)
+    );
   connections(raw.connections, `${path}.connections`, diagnostics);
   if (!Array.isArray(raw.valid_connections))
     issue(
@@ -184,9 +193,9 @@ function colliderData(raw, path, diagnostics, kept = false) {
       'Expected connection indices'
     );
   else
-    raw.valid_connections.forEach((value, i) => {
-      const index = connectionIndex(value),
-        at = `${path}.valid_connections[${i}]`;
+    raw.valid_connections.forEach((value, position) => {
+      const index = connectionIndex(value);
+      const at = `${path}.valid_connections[${position}]`;
       if (!Number.isSafeInteger(index))
         issue(
           diagnostics,
@@ -194,7 +203,7 @@ function colliderData(raw, path, diagnostics, kept = false) {
           at,
           'Expected a nonnegative safe integer collider geometry index'
         );
-      else if (!kept && Array.isArray(raw.geometry) && index >= raw.geometry.length)
+      else if (!isKept && Array.isArray(raw.geometry) && index >= raw.geometry.length)
         issue(diagnostics, 'unknown_connection', at, 'Collider geometry index does not exist');
     });
   for (const key of ['multiple', 'check_all']) {
@@ -209,20 +218,20 @@ function colliderData(raw, path, diagnostics, kept = false) {
   );
 }
 
-/** @internal Warn only about declared typed native values actually affected by the existing policy. */
+/** Warn about typed RhinoCommonObject attribute values, which the core omits. */
 function nativeOmissions(attributes, path, diagnostics) {
   if (!Array.isArray(attributes)) return;
-  attributes.forEach((attribute, i) => {
+  attributes.forEach((attribute, attributeIndex) => {
     if (
       ['Attribute', 'SmartAttribute'].includes(attribute?.class_type) &&
       Array.isArray(attribute.values)
     ) {
-      attribute.values.forEach((value, j) => {
+      attribute.values.forEach((value, valueIndex) => {
         if (value?.type === 'RhinoCommonObject')
           issue(
             diagnostics,
             'native_value_omitted',
-            `${path}[${i}].values[${j}]`,
+            `${path}[${attributeIndex}].values[${valueIndex}]`,
             'The current core omits typed RhinoCommonObject values; the source record remains unchanged',
             'warning'
           );
@@ -232,8 +241,8 @@ function nativeOmissions(attributes, path, diagnostics) {
 }
 
 /**
- * @internal Structural independent errors; actual reconstruction remains on Part.fromData.
- * Part keeps unknown keys, so only nested records warn about unretained metadata.
+ * Check a Part record's structure; Part.fromData does the reconstruction. Part keeps
+ * unknown keys, so only nested records warn about unretained metadata.
  */
 function partData(raw, path, diagnostics, bases = null) {
   if (!named(raw, path, diagnostics)) return;
@@ -244,9 +253,9 @@ function partData(raw, path, diagnostics, bases = null) {
       `${path}.class_type`,
       'Only Part/AdvancedPart records are supported'
     );
-  const base = bases?.filter((p) => p?.name === raw.name);
+  const matchingBases = bases?.filter((base) => base?.name === raw.name);
   if (Object.hasOwn(raw, 'geometry')) meshData(raw.geometry, `${path}.geometry`, diagnostics);
-  else if (!base || base.length !== 1)
+  else if (!matchingBases || matchingBases.length !== 1)
     issue(
       diagnostics,
       'missing_base',
@@ -287,10 +296,15 @@ function partData(raw, path, diagnostics, bases = null) {
   nativeOmissions(raw.attributes, `${path}.attributes`, diagnostics);
 }
 
-/** @internal Choose no format implicitly; validate records before invoking a reconstructing reader. */
+/**
+ * Diagnose a Full/Light record before reconstruction; the format is never inferred.
+ * @internal
+ * @param {{format: unknown, data: unknown}} options
+ * @returns {Array<{severity: string, code: string, path: string, message: string}>}
+ */
 export function validateAggregationImport(options) {
-  const diagnostics = [],
-    { format, data } = options;
+  const diagnostics = [];
+  const { format, data } = options;
   if (format === 'compact') {
     issue(
       diagnostics,
@@ -302,7 +316,7 @@ export function validateAggregationImport(options) {
   }
   if (format !== 'core')
     issue(diagnostics, 'invalid_format', 'format', 'Choose core (Full/Light) explicitly');
-  if (!object(data)) {
+  if (!isRecord(data)) {
     issue(diagnostics, 'invalid_data', 'data', 'Expected a parsed aggregation object');
     return diagnostics;
   }
@@ -317,38 +331,40 @@ export function validateAggregationImport(options) {
   if (typeof data.name !== 'string')
     issue(diagnostics, 'invalid_name', 'data.name', 'Expected an aggregation name');
   const baseRecords = records(data.parts, 'data.parts', diagnostics, true);
-  const bases = baseRecords.map(({ raw }) => raw),
-    seen = new Set();
+  const bases = baseRecords.map(({ raw }) => raw).filter(isRecord);
+  const names = new Set();
   for (const { raw, path } of baseRecords) {
     partData(raw, path, diagnostics);
-    if (seen.has(raw?.name))
+    if (names.has(raw?.name))
       issue(diagnostics, 'duplicate_name', `${path}.name`, 'Base Part names must be unique');
-    seen.add(raw?.name);
+    names.add(raw?.name);
   }
-  const refs = bases.filter(object).map((p) => ({
-    name: p.name,
-    connections: Array.isArray(p.connections) ? p.connections.map((_, id) => ({ id })) : [],
+  const references = bases.map((base) => ({
+    name: base.name,
+    connections: Array.isArray(base.connections) ? base.connections.map((_, id) => ({ id })) : [],
   }));
+  const ruleKeys = { partA: 'part1', connectionA: 'conn1', partB: 'part2', connectionB: 'conn2' };
   for (const { raw, path } of records(data.rules, 'data.rules', diagnostics, true)) {
-    if (!object(raw)) {
+    if (!isRecord(raw)) {
       issue(diagnostics, 'invalid_rule', path, 'Expected a Rule record');
       continue;
     }
-    const ruleIssues = validateRuleCreation({
+    const ruleIssues = validateRuleReferences({
       partA: raw.part1,
       connectionA: connectionIndex(raw.conn1),
       partB: raw.part2,
       connectionB: connectionIndex(raw.conn2),
       active: raw.active ?? true,
-      parts: refs,
+      parts: references,
     });
-    const keys = { partA: 'part1', connectionA: 'conn1', partB: 'part2', connectionB: 'conn2' };
-    ruleIssues.forEach((d) =>
+    for (const diagnostic of ruleIssues)
       diagnostics.push({
-        ...d,
-        path: d.path === 'parts' ? 'data.parts' : `${path}.${keys[d.path] ?? d.path}`,
-      })
-    );
+        ...diagnostic,
+        path:
+          diagnostic.path === 'parts'
+            ? 'data.parts'
+            : `${path}.${ruleKeys[diagnostic.path] ?? diagnostic.path}`,
+      });
     warnUnretained(raw, new Set(['part1', 'conn1', 'part2', 'conn2', 'active']), path, diagnostics);
   }
   for (const { raw, path } of records(
@@ -357,7 +373,7 @@ export function validateAggregationImport(options) {
     diagnostics,
     true
   ))
-    partData(raw, path, diagnostics, bases.filter(object));
+    partData(raw, path, diagnostics, bases);
   if (data.coll_check != null && typeof data.coll_check !== 'boolean')
     issue(diagnostics, 'invalid_flag', 'data.coll_check', 'Expected a boolean');
   if (data.mode != null && Number(data.mode) !== 0)

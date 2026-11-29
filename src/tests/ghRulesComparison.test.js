@@ -32,6 +32,12 @@ const generatorParts = corpus.generator_parts.map((p) => ({
   name: p.name,
   connections: p.types.map((type, id) => ({ type, id })),
 }));
+/** Replay a captured positional GH component call (selfPart, selfConnection, useTypes, grammar). */
+function generatorRules(componentInputs = []) {
+  const [selfPart, selfConnection, useTypes, grammar] = componentInputs;
+  return generateRules({ parts: generatorParts, selfPart, selfConnection, useTypes, grammar })
+    .value;
+}
 const constructedRule = (raw) =>
   new Rule(raw.part1, Number(raw.conn1), raw.part2, Number(raw.conn2), raw.active);
 function fresh(rules = corpus.rules.map((raw) => Rule.fromData(raw))) {
@@ -111,7 +117,7 @@ function observe() {
     generators: Object.fromEntries(
       corpus.generators.map((spec) => [
         spec.id,
-        generateRules(generatorParts, ...(spec.options ?? [])).value.map((rule) => rule.toData()),
+        generatorRules(spec.options).map((rule) => rule.toData()),
       ])
     ),
     readers: corpus.reader_cases.map((raw) => ({
