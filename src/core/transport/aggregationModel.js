@@ -1,5 +1,5 @@
 /** WaspJS — Full/Light Aggregation reader and writer. GH counterpart: src/wasp/core/aggregation.py. */
-import { copyExtra } from './records.js';
+import { copyExtra, isRecord, prefixErrorPath } from './records.js';
 import { ModelError } from '../../contracts/results.js';
 import { Part } from '../part.js';
 import { Rule } from '../rule.js';
@@ -27,12 +27,42 @@ export const aggregationKeys = new Set([
   'aggregated_parts_sequence',
 ]);
 
-/** One past the largest numeric placed ID, or the Part count when no ID is numeric. */
-function nextIdAfter(parts) {
-  const numericIds = parts
-    .map((part) => part.id)
-    .filter((id) => typeof id === 'number' && Number.isFinite(id));
-  return numericIds.length ? Math.max(...numericIds) + 1 : parts.length;
+/**
+ * One past the largest finite numeric placed ID, or the Part count when no ID is numeric.
+ * @internal
+ * @param {Array<{id: unknown}>} parts
+ * @returns {number}
+ */
+export function nextIdAfter(parts) {
+  // A loop, not Math.max(...ids), which fails beyond the engine's argument limit.
+  let largest = -Infinity;
+  for (const { id } of parts) if (Number.isFinite(id) && id > largest) largest = id;
+  return Number.isFinite(largest) ? largest + 1 : parts.length;
+}
+
+/**
+ * Read each record of a list or record dictionary. A ModelError gets the record's
+ * path in front of its own (`parts[2].name`, `aggregated_parts["7"].collider`), as
+ * validateAggregationData names it; the path is only looked up on failure.
+ * @param {unknown[]} records Records in read order
+ * @param {string} key Record key of the collection
+ * @param {unknown} collection The serialized list or dictionary holding the records
+ * @param {(record: any) => T} read
+ * @returns {T[]}
+ * @template T
+ */
+function readRecords(records, key, collection, read) {
+  return records.map((record) => {
+    try {
+      return read(record);
+    } catch (error) {
+      const position = Array.isArray(collection)
+        ? String(collection.indexOf(record))
+        : JSON.stringify(Object.keys(collection).find((name) => collection[name] === record));
+      prefixErrorPath(error, `${key}[${position}]`);
+      throw error;
+    }
+  });
 }
 
 /**
@@ -50,8 +80,12 @@ export function readAggregation(Aggregation, data) {
     throw new ModelError('Compact Save/Load data is not supported; use Full/Light data');
   if (data.coll_check != null && typeof data.coll_check !== 'boolean')
     throw new ModelError('Invalid coll_check', 'invalid_flag', 'coll_check');
-  const parts = aggregationListFromData(data.parts).map((record) => Part.fromData(record));
-  const rules = aggregationListFromData(data.rules).map((record) => Rule.fromData(record));
+  const parts = readRecords(aggregationListFromData(data.parts), 'parts', data.parts, (record) =>
+    Part.fromData(record)
+  );
+  const rules = readRecords(aggregationListFromData(data.rules), 'rules', data.rules, (record) =>
+    Rule.fromData(record)
+  );
   const aggregation = new Aggregation(data.name, parts, rules, data.rnd_seed, data.mode ?? 0);
   aggregation.collisionCheck = data.coll_check ?? true;
   aggregation._extraData = globalThis.structuredClone(
@@ -64,18 +98,27 @@ export function readAggregation(Aggregation, data) {
     data.aggregated_parts,
     data.aggregated_parts_sequence
   );
-  aggregation.aggregatedParts = placedRecords.map((record) => {
-    if (Object.hasOwn(record, 'geometry')) return Part.fromData(record);
-    const basePart = basePartsByName.get(record.name);
-    if (!basePart) throw new ModelError(`Missing base part for ${record.name}`);
-    return Part.fromData(record, basePart);
-  });
+  // As in GH, a record with inline geometry is read without its base, so it also
+  // needs its own collider; other records rebuild both from the base.
+  aggregation.aggregatedParts = readRecords(
+    placedRecords,
+    'aggregated_parts',
+    data.aggregated_parts,
+    (record) =>
+      Part.fromData(
+        record,
+        isRecord(record) && Object.hasOwn(record, 'geometry')
+          ? null
+          : (basePartsByName.get(record?.name) ?? null)
+      )
+  );
+  const ruleIndex = aggregation.ruleIndex;
   aggregation.aggregatedParts.forEach((part, index) => {
     // Stored open slots survive the rule-table reset, which reopens every slot.
     const storedActiveConnections = Array.isArray(placedRecords[index].active_connections)
       ? [...part.activeConnections]
       : null;
-    part.resetPart(aggregation.ruleIndex);
+    part.resetPart(ruleIndex);
     if (storedActiveConnections) part.activeConnections = storedActiveConnections;
   });
   // GH-Wasp difference: occupied slots stay occupied instead of being reset.

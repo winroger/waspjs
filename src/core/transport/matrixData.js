@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 
 import { ModelError } from '../../contracts/results.js';
-import { isRecord } from './records.js';
+import { isRecord, numberFromData } from './records.js';
 
 // Row-major wire keys M<row><column>; Three.js stores Matrix4 elements column-major.
 const MATRIX_KEYS = [0, 1, 2, 3].flatMap((row) => [0, 1, 2, 3].map((column) => `M${row}${column}`));
@@ -18,20 +18,22 @@ export function transformToData(matrix) {
 }
 
 /**
- * Rebuild a Matrix4 from an M00..M33 record; numeric strings are parsed as in GH.
+ * Rebuild a Matrix4 from an M00..M33 record. GH writes numbers; whole decimal number
+ * strings ("1", "-0.5", "2e-3") are also read, as GH float() reads them.
  * @param {import('../../types/index.js').TransformData} data
  * @returns {THREE.Matrix4}
- * @throws {ModelError} The record is missing or a component is not a finite number
+ * @throws {ModelError} invalid_transform when the record is missing or a component
+ *   is not a finite number or numeric string (null, booleans, "" and "1abc" are rejected)
  */
 export function transformFromData(data) {
   if (!isRecord(data)) throw new ModelError('Expected a transform record', 'invalid_transform');
   const matrix = new THREE.Matrix4();
-  for (const key of MATRIX_KEYS) {
-    const value = parseFloat(data[key]);
-    if (!Number.isFinite(value)) {
-      throw new ModelError('Transform components must be finite numbers', 'invalid_transform', key);
-    }
-    matrix.elements[elementIndex(key)] = value;
-  }
+  for (const key of MATRIX_KEYS)
+    matrix.elements[elementIndex(key)] = numberFromData(
+      data[key],
+      key,
+      'invalid_transform',
+      'Transform components must be finite numbers'
+    );
   return matrix;
 }

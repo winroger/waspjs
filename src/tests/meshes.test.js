@@ -136,6 +136,21 @@ describe('meshToData and meshFromData', () => {
       path: 'vertices[0]',
     });
   });
+
+  it('accepts only numbers as vertex coordinates, not values that coerce to them', () => {
+    const faces = [[0, 1, 2]];
+    for (const value of [null, '', '1', true, [], [1]]) {
+      const vertices = [
+        [0, 0, 0],
+        [1, 0, 0],
+        [0, value, 0],
+      ];
+      expect(thrown(() => meshFromData({ vertices, faces }))).toMatchObject({
+        code: 'invalid_vertex',
+        path: 'vertices[2]',
+      });
+    }
+  });
 });
 
 describe('Part mesh ownership', () => {

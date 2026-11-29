@@ -1,6 +1,6 @@
 /** WaspJS tests — seeded random growth, active Part types and growth progress results. */
 import { describe, expect, it } from 'vitest';
-import { Aggregation } from '../index.js';
+import { Aggregation, Rule } from '../index.js';
 import { clone } from './helpers/data.js';
 import { boxPart } from './helpers/parts.js';
 import { boxAssembly, corpusAggregation } from './helpers/aggregations.js';
@@ -61,6 +61,25 @@ describe('Aggregation.aggregateRandom', () => {
       value: { requested: 0, added: 0, completed: true, reason: null },
       diagnostics: [],
     });
+  });
+
+  it('skips rules whose Part or connection the base definitions lack', () => {
+    const dangling = [new Rule('A', 1, 'A', 5), new Rule('A', 1, 'Z', 0)];
+    const aggregation = new Aggregation('dangling', [boxPart('A')], [...dangling], 42);
+    aggregation.collisionCheck = false;
+    aggregation.placeFirstPart('A');
+    expect(aggregation.aggregateRandom(1)).toMatchObject({
+      value: { added: 0, reason: 'no_valid_placement' },
+      diagnostics: [{ severity: 'warning', code: 'no_valid_placement' }],
+    });
+    const mixed = new Aggregation(
+      'mixed',
+      [boxPart('A')],
+      [...dangling, new Rule('A', 1, 'A', 0)],
+      42
+    );
+    mixed.collisionCheck = false;
+    expect(mixed.aggregateRandom(4)).toMatchObject({ value: { added: 4, completed: true } });
   });
 
   it('reports an invalid count as an error', () => {

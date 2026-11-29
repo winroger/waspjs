@@ -168,15 +168,21 @@ export function collisionReport(aggregation) {
  * @param {Graph|null} customGraph
  * @param {number} tolerance
  * @returns {number[]}
- * @throws {ModelError} Invalid flag, tolerance, graph or connection origin
+ * @throws {ModelError} invalid_option for an invalid flag, tolerance or graph;
+ *   invalid_plane for a nonfinite connection origin
  */
 export function freeConnections(aggregation, part, connectionsOnly, customGraph, tolerance) {
   if (typeof connectionsOnly !== 'boolean')
-    throw new ModelError('Expected a boolean connectionsOnly flag');
+    throw new ModelError(
+      'Expected a boolean connectionsOnly flag',
+      'invalid_option',
+      'connectionsOnly'
+    );
   if (!Number.isFinite(tolerance) || tolerance < 0)
-    throw new ModelError('Invalid connection tolerance');
+    throw new ModelError('Invalid connection tolerance', 'invalid_option', 'tolerance');
   if (customGraph !== null) {
-    if (!(customGraph instanceof Graph)) throw new ModelError('Expected a Graph');
+    if (!(customGraph instanceof Graph))
+      throw new ModelError('Expected a Graph', 'invalid_option', 'customGraph');
     const closed = new Set(
       Object.values(customGraph.graphDictionary[part.id] || {}).map((edge) => edge.connStart)
     );
@@ -185,13 +191,14 @@ export function freeConnections(aggregation, part, connectionsOnly, customGraph,
   const others = aggregation.aggregatedParts.filter((other) => other.id !== part.id);
   return part.connections.flatMap((connection, index) => {
     const origin = connection.plane.origin;
-    if (!origin.toArray().every(Number.isFinite)) throw new ModelError('Invalid connection origin');
+    if (!origin.toArray().every(Number.isFinite))
+      throw new ModelError('Invalid connection origin', 'invalid_plane');
     const isBlocked = others.some((other) =>
       connectionsOnly
         ? other.connections.some((candidate) => {
             const otherOrigin = candidate.plane.origin;
             if (!otherOrigin.toArray().every(Number.isFinite))
-              throw new ModelError('Invalid connection origin');
+              throw new ModelError('Invalid connection origin', 'invalid_plane');
             return origin.distanceTo(otherOrigin) < tolerance;
           })
         : distanceToMesh(origin, other.geo) < tolerance
@@ -199,6 +206,9 @@ export function freeConnections(aggregation, part, connectionsOnly, customGraph,
     return isBlocked ? [] : [index];
   });
 }
+
+/** Keys getConnectionContacts accepts. */
+const contactOptionKeys = new Set(['part', 'tolerance', 'angleTolerance', 'checkRules']);
 
 /**
  * Coinciding connection frames between Parts that are not joined at them; see
@@ -208,9 +218,15 @@ export function freeConnections(aggregation, part, connectionsOnly, customGraph,
  * @param {Aggregation} aggregation
  * @param {ContactOptions} options
  * @returns {ConnectionContact[]}
- * @throws {ModelError} Invalid option or connection origin
+ * @throws {ModelError} invalid_option for a non-object, an unknown key or a bad value;
+ *   invalid_plane for a nonfinite connection origin
  */
 export function connectionContacts(aggregation, options) {
+  if (options === null || typeof options !== 'object' || Array.isArray(options))
+    throw new ModelError('Expected a contact options object', 'invalid_option');
+  for (const key of Object.keys(options))
+    if (!contactOptionKeys.has(key))
+      throw new ModelError(`Unknown contact option: ${key}`, 'invalid_option', key);
   const { part = null, tolerance = 0.002, angleTolerance = 1e-5, checkRules = false } = options;
   if (!Number.isFinite(tolerance) || tolerance < 0)
     throw new ModelError('Invalid contact tolerance', 'invalid_option', 'tolerance');
@@ -249,6 +265,7 @@ export function connectionContacts(aggregation, options) {
     for (const edge of Object.values(neighbours))
       joint(edge.start, edge.connStart, edge.end, edge.connEnd);
   const minCos = Math.cos(angleTolerance);
+  const ruleIndex = checkRules ? aggregation.ruleIndex : null;
   const contacts = [];
   const queries = part ? [[-1, part]] : [...parts.entries()];
   for (const [index, first] of queries) {
@@ -278,18 +295,8 @@ export function connectionContacts(aggregation, options) {
       for (const entry of matches) {
         if (
           checkRules &&
-          !aggregation.ruleIndex.hasRule(
-            first.name,
-            firstConnectionId,
-            entry.part.name,
-            entry.connectionId
-          ) &&
-          !aggregation.ruleIndex.hasRule(
-            entry.part.name,
-            entry.connectionId,
-            first.name,
-            firstConnectionId
-          )
+          !ruleIndex.hasRule(first.name, firstConnectionId, entry.part.name, entry.connectionId) &&
+          !ruleIndex.hasRule(entry.part.name, entry.connectionId, first.name, firstConnectionId)
         )
           continue;
         contacts.push({
@@ -312,14 +319,15 @@ export function connectionContacts(aggregation, options) {
  * @param {number|string} id
  * @param {boolean} [wholeComponent=false] Start from the component root
  * @returns {Array<number|string>}
- * @throws {ModelError} The parent chain is cyclic or names a missing Part
+ * @throws {ModelError} cyclic_hierarchy for a cyclic parent chain; unknown_part when
+ *   it names a missing Part
  */
 export function branchIds(aggregation, id, wholeComponent = false) {
   let root = findPlacedPart(aggregation, id);
   if (!root) return [];
   const visited = new Set();
   while (wholeComponent && root.parent !== null) {
-    if (visited.has(root.id)) throw new ModelError('Cyclic assembly');
+    if (visited.has(root.id)) throw new ModelError('Cyclic assembly', 'cyclic_hierarchy');
     visited.add(root.id);
     root = placedPart(aggregation, root.parent);
   }

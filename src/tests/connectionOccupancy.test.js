@@ -12,7 +12,7 @@ import {
 import { Aggregation, Collider, Connection, Graph, Part, Plane, meshFromData } from '../index.js';
 import corpus from './fixtures/gh-smart-attribute-cases.json';
 import reference from './fixtures/gh-smart-attribute-reference.json';
-import { clone, matrixFromRows } from './helpers/data.js';
+import { clone, matrixFromRows, thrown } from './helpers/data.js';
 
 const transforms = corpus.transforms.map(matrixFromRows);
 const smartBase = () => Part.fromData(clone(reference.base));
@@ -260,11 +260,19 @@ describe('checkBlockedConnections by connection origin', () => {
     const a = wall(0);
     const aggregation = walls(a);
     for (const tolerance of [-1, NaN, Infinity, '0.002'])
-      expect(() => aggregation.checkBlockedConnections(a, true, null, tolerance)).toThrow(
-        /tolerance/
-      );
-    expect(() => aggregation.checkBlockedConnections(a, true, {})).toThrow(/Graph/);
-    expect(() => aggregation.checkBlockedConnections(a, 'true')).toThrow(/boolean/);
+      expect(
+        thrown(() => aggregation.checkBlockedConnections(a, true, null, tolerance))
+      ).toMatchObject({ code: 'invalid_option', path: 'tolerance', message: /tolerance/ });
+    expect(thrown(() => aggregation.checkBlockedConnections(a, true, {}))).toMatchObject({
+      code: 'invalid_option',
+      path: 'customGraph',
+      message: /Graph/,
+    });
+    expect(thrown(() => aggregation.checkBlockedConnections(a, 'true'))).toMatchObject({
+      code: 'invalid_option',
+      path: 'connectionsOnly',
+      message: /boolean/,
+    });
   });
 
   it('handles repeated neighbours and coincident slots without duplicate-removal errors', () => {

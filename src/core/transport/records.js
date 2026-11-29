@@ -68,12 +68,23 @@ export function readNested(path, read) {
   try {
     return read();
   } catch (error) {
-    if (error instanceof ModelError) {
-      const separator = !error.path || error.path.startsWith('[') ? '' : '.';
-      error.path = `${path}${separator}${error.path}`;
-    }
+    prefixErrorPath(error, path);
     throw error;
   }
+}
+
+/**
+ * Prefix the path of a ModelError with the location of its record; other errors
+ * are left unchanged.
+ * @internal
+ * @param {unknown} error
+ * @param {string} path Location of the nested record in the outer record
+ * @returns {void}
+ */
+export function prefixErrorPath(error, path) {
+  if (!(error instanceof ModelError)) return;
+  const separator = !error.path || error.path.startsWith('[') ? '' : '.';
+  error.path = `${path}${separator}${error.path}`;
 }
 
 /**
@@ -92,4 +103,27 @@ export function integerFromData(value, path, code = 'invalid_connection_id') {
   if (!Number.isSafeInteger(integer))
     throw new ModelError(`Expected an integer ${path}`, code, path);
   return integer;
+}
+
+/**
+ * Read a serialized finite number: a number, or a whole decimal number string such
+ * as "1", "-0.5" or "2e-3", which GH float() also reads. Unlike parseFloat, partial
+ * tokens such as "1abc", empty strings and non-numeric values (null, booleans,
+ * arrays) are rejected.
+ * @internal
+ * @param {unknown} value
+ * @param {string} path Field location for the error
+ * @param {string} code Diagnostic code for the error
+ * @param {string} message Error message
+ * @returns {number}
+ * @throws {ModelError} The value is not a finite number or numeric string
+ */
+export function numberFromData(value, path, code, message) {
+  const number =
+    typeof value === 'string' && /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(value)
+      ? Number(value)
+      : value;
+  if (typeof number !== 'number' || !Number.isFinite(number))
+    throw new ModelError(message, code, path);
+  return number;
 }

@@ -13,7 +13,7 @@ const indexes = new WeakMap();
  * Part.resetPart(index) builds GH rule tables without scanning every rule again.
  * The index is a snapshot of the rule endpoints: edits to Rule objects after it was
  * built are not seen. Aggregation.ruleIndex rebuilds it when its rules array is
- * replaced or changes length.
+ * replaced, changes length or holds a different Rule object at any position.
  * JS-specific: GH Connection.generate_rules_table scans the full rule list.
  */
 export class RuleIndex {
@@ -25,6 +25,8 @@ export class RuleIndex {
     this.rules = rules;
     /** rules.length when the index was built. */
     this.size = rules.length;
+    /** @internal @private Shallow copy of `rules`, to detect replaced elements. */
+    this._items = rules.slice();
     /** @internal @private partA → connectionA → Rule[] */
     this._byStart = new Map();
     // forEach skips holes, as Array.prototype.filter does in generateRulesTable.
@@ -66,18 +68,27 @@ export class RuleIndex {
 }
 
 /**
- * The shared RuleIndex of a rules array, rebuilt when the array changed length.
+ * The shared RuleIndex of a rules array, rebuilt when the array changed length or
+ * holds a different Rule object at any position since the index was built. The
+ * identity check is one pass over the array (about a millisecond for a million rules).
  * @internal
  * @param {Rule[]} rules
  * @returns {RuleIndex}
  */
 export function ruleIndexFor(rules) {
   let index = indexes.get(rules);
-  if (!index || index.size !== rules.length) {
+  if (!index || !sameItems(index._items, rules)) {
     index = new RuleIndex(rules);
     indexes.set(rules, index);
   }
   return index;
+}
+
+/** Whether two arrays hold the same items, by identity, at every position. */
+function sameItems(first, second) {
+  if (first.length !== second.length) return false;
+  for (let i = 0; i < first.length; i++) if (first[i] !== second[i]) return false;
+  return true;
 }
 
 /**

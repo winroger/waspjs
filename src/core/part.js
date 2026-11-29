@@ -11,7 +11,13 @@ import { RuleIndex } from './ruleIndex.js';
 import { idFromData } from './transport/aggregationData.js';
 import { transformFromData, transformToData } from './transport/matrixData.js';
 import { meshArraysFromData, meshFromData, meshToData } from './transport/meshData.js';
-import { integerFromData, readNested, splitRecord, copyExtra } from './transport/records.js';
+import {
+  copyExtra,
+  integerFromData,
+  numberFromData,
+  readNested,
+  splitRecord,
+} from './transport/records.js';
 
 /**
  * Wire keys read by Part.fromData. class_type stays with the kept keys, so an
@@ -106,8 +112,11 @@ export class Part {
   /**
    * Read full Part data, or reconstruct omitted geometry and collider from a base.
    * Inline geometry, connections and attributes are already placed and are not
-   * transformed again. The imported dim is kept, not recalculated. Unknown keys,
-   * including an AdvancedPart class_type and its AdvancedPart-only keys, are kept.
+   * transformed again. A reconstructed collider keeps the base collider's
+   * connections and valid_connections, transformed to the pose, as in GH. The
+   * imported dim is kept, not recalculated; it is a finite number or a whole decimal
+   * number string. Unknown keys, including an AdvancedPart class_type and its
+   * AdvancedPart-only keys, are kept.
    * Compatibility limitation: AdvancedPart records load as Part; additional
    * colliders, supports, constraints and sub-parts are not evaluated.
    * GH-Wasp difference: missing attributes are recovered from the base with placement.
@@ -129,7 +138,8 @@ export class Part {
       fields.known.name,
       fields.geometry ?? transformMesh(basePart.geo, fromBase()),
       fields.connections,
-      fields.collider ?? basePart.collider.transform(fromBase()),
+      // As GH Part.from_data: collider connections and valid_connections move with it.
+      fields.collider ?? basePart.collider.transform(fromBase(), true, true),
       fields.attributes ?? basePart.attributes.map((attribute) => attribute.transform(fromBase())),
       fields.dim,
       fields.id,
@@ -382,12 +392,9 @@ function readPartFields(data, base, report = null) {
           field(() => readNested(`attributes[${i}]`, () => Attribute.fromData(attribute)))
         )
   );
-  const dim = field(() => {
-    const value = parseFloat(known.dim);
-    if (!Number.isFinite(value))
-      throw new ModelError('Expected a finite serialized dimension', 'invalid_extent', 'dim');
-    return value;
-  });
+  const dim = field(() =>
+    numberFromData(known.dim, 'dim', 'invalid_extent', 'Expected a finite serialized dimension')
+  );
   const activeConnections = field(() => {
     if (known.active_connections == null) return null;
     if (!Array.isArray(known.active_connections))

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { BoxGeometry, Matrix4, Mesh, Vector3 } from 'three';
 import { Aggregation, Attribute, Collider, Part } from '../index.js';
-import { translation } from './helpers/data.js';
+import { thrown, translation } from './helpers/data.js';
 import { boxPart } from './helpers/parts.js';
 import {
   assemblyState,
@@ -43,6 +43,16 @@ describe('Aggregation topology edits', () => {
     expect(assembly.getValidPlacementsForPart('A')).toHaveLength(8);
     // Generous bound: quadratic lookups took several hundred milliseconds here.
     expect(Date.now() - start).toBeLessThan(2000);
+  });
+
+  it('reports a cyclic parent chain of directly assigned Parts as cyclic_hierarchy', () => {
+    const assembly = chain(boxAssembly(), 3);
+    assembly.getParts()[0].parent = 2;
+    expect(thrown(() => assembly.getComponentIds(2))).toMatchObject({
+      name: 'ModelError',
+      code: 'cyclic_hierarchy',
+      message: 'Cyclic assembly',
+    });
   });
 
   it('places detached roots at cumulative poses with transformed bases and independent meshes', () => {

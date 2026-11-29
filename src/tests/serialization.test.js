@@ -48,6 +48,17 @@ describe('transformToData and transformFromData', () => {
       path: 'M12',
     });
   });
+
+  it('reads whole numeric strings but rejects partial tokens and non-numeric values', () => {
+    const data = transformToData(new THREE.Matrix4());
+    const strings = { ...data, M03: '1', M13: '-0.5', M23: '2e-3', M00: '+1.' };
+    expect(transformFromData(strings).elements.slice(12, 15)).toEqual([1, -0.5, 0.002]);
+    for (const value of ['1abc', '', ' 1', '0x10', 'Infinity', null, true, [], [1], undefined])
+      expect(thrown(() => transformFromData({ ...data, M03: value }))).toMatchObject({
+        code: 'invalid_transform',
+        path: 'M03',
+      });
+  });
 });
 
 describe('Model record readers', () => {
@@ -148,6 +159,15 @@ describe('Model record readers', () => {
     const connections = { ...boxRecord(), connections: null };
     expect(thrown(() => Part.fromData(connections))).toMatchObject({ code: 'invalid_connections' });
     expect(thrown(() => new Attribute('bad', {}, false))).toMatchObject({ name: 'ModelError' });
+  });
+
+  it('reads a numeric or whole numeric-string dim and rejects other values', () => {
+    expect(Part.fromData({ ...boxRecord(), dim: '2.5' }).dim).toBe(2.5);
+    for (const dim of ['1abc', '', null, true, [3]])
+      expect(thrown(() => Part.fromData({ ...boxRecord(), dim }))).toMatchObject({
+        code: 'invalid_extent',
+        path: 'dim',
+      });
   });
 
   it('throws instead of fabricating geometry or a collider that no base Part provides', () => {
@@ -364,6 +384,32 @@ describe('Placed Part geometry records', () => {
     expectVertices(worldVertices(restored.aggregatedParts[0].collider.geometry[0]));
     expect(restored.toData()).toEqual(full);
     expect(restored.toData(false)).toEqual(light);
+  });
+
+  it('rebuilds a Light collider with the base collider connections and valid indices', () => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.5));
+    const source = boxPart('A');
+    const variants = new Collider(
+      [mesh.clone(), mesh.clone()],
+      true,
+      false,
+      source.connections.map((connection) => connection.copy()),
+      [1, 0]
+    );
+    const base = new Part('A', mesh, source.connections, variants);
+    const assembly = chain(boxAssembly({ parts: [base] }), 2);
+    const light = JSON.parse(JSON.stringify(assembly.toData(false)));
+    const placed = Aggregation.fromData(light).getParts()[1];
+    // GH Part.from_data: transform(trans, transform_connections=True, maintain_valid=True).
+    expect(placed.collider.validConnections).toEqual([1, 0]);
+    expect(placed.collider.setConnections).toBe(true);
+    placed.collider.connections.forEach((connection, index) =>
+      expectNumeric(
+        connection.plane.origin.toArray(),
+        placed.connections[index].plane.origin.toArray()
+      )
+    );
+    expect(placed.collider.connections[1].plane.origin.x).toBeCloseTo(3);
   });
 
   it('does not apply the Part transform again to already placed inline geometry', () => {

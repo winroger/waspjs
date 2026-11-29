@@ -43,7 +43,8 @@ export function meshToData(mesh) {
  * @internal
  * @param {import('../../types/index.js').MeshData} data
  * @returns {{positions: number[], indices: number[]}}
- * @throws {ModelError} A vertex is not three Float32-representable finite numbers,
+ * @throws {ModelError} A vertex is not three Float32-representable finite numbers
+ *   (numeric strings, null and booleans are rejected),
  *   or a face is not a triangle/quad of existing vertex indices
  */
 export function meshArraysFromData(data) {
@@ -56,7 +57,7 @@ export function meshArraysFromData(data) {
     if (
       !Array.isArray(vertex) ||
       vertex.length !== 3 ||
-      !vertex.every((value) => Number.isFinite(Math.fround(value)))
+      !vertex.every((value) => typeof value === 'number' && Number.isFinite(Math.fround(value)))
     ) {
       throw new ModelError(
         'Expected XYZ coordinates representable by finite Float32 mesh buffers',
@@ -91,7 +92,8 @@ export function meshArraysFromData(data) {
  * and a default rendering material is created. Rhino keeps quad faces.
  * @param {import('../../types/index.js').MeshData} data
  * @returns {THREE.Mesh}
- * @throws {ModelError} A vertex is not three Float32-representable finite numbers,
+ * @throws {ModelError} A vertex is not three Float32-representable finite numbers
+ *   (numeric strings, null and booleans are rejected),
  *   or a face is not a triangle/quad of existing vertex indices
  */
 export function meshFromData(data) {

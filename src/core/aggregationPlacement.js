@@ -51,6 +51,13 @@ export function placeAtConnection(
     const basePart = aggregation.parts[partName];
     if (!findActiveRule(parent.connections[connectionId], partName, connectionBId))
       return failure('no_matching_rule', 'No matching rule for this placement');
+    // A rule can name a connection that its base Part does not have.
+    if (!basePart.connections[connectionBId])
+      return failure(
+        'unknown_connection',
+        `Part "${partName}" has no connection ${connectionBId}`,
+        'connectionBId'
+      );
     if (!aggregation._canAllocateId()) return failure('id_exhausted', 'Part ID range exhausted');
     const transform = planeToPlane(
       basePart.connections[connectionBId].flipPlane,
@@ -77,7 +84,8 @@ export function placeAtConnection(
 export function registerPart(aggregation, part, parent, connectionId, childConnectionId) {
   if (!aggregation._canAllocateId())
     throw new ModelError('Part ID range exhausted', 'id_exhausted');
-  part.resetPart(aggregation.ruleIndex);
+  const batch = aggregation._batchRuleIndex;
+  part.resetPart(batch?.rules === aggregation.rules ? batch.index : aggregation.ruleIndex);
   part.id = aggregation._nextId++;
   if (parent) connectParts(parent, connectionId, part, childConnectionId);
   aggregation.aggregatedParts.push(part);
@@ -98,15 +106,8 @@ export function registerPart(aggregation, part, parent, connectionId, childConne
  *   A placed Part, or a placement probe with the same collider and display mesh
  * @param {object} [obstacles] Obstacle cache of aggregatedParts for one query
  * @returns {boolean} True when blocked
- * @throws {ModelError} invalid_option for an unknown collisionPolicy
  */
 export function checkCollision(aggregation, candidate, obstacles) {
-  if (aggregation.collisionPolicy !== 'enforce' && aggregation.collisionPolicy !== 'off')
-    throw new ModelError(
-      `Unknown collision policy: ${aggregation.collisionPolicy}`,
-      'invalid_option',
-      'collisionPolicy'
-    );
   return (
     aggregation.collisionCheck &&
     aggregation.collisionPolicy === 'enforce' &&

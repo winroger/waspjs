@@ -262,4 +262,15 @@ describe('placement record errors', () => {
         .diagnostics[0].code
     ).toBe('unsupported_option');
   });
+
+  it('returns no placement value when an option is unsupported', () => {
+    const aggregation = chain(boxAssembly(), 2);
+    const data = json(aggregation.toPlacementData());
+    expect(
+      importAggregation({ format: 'placement', data, definitions: aggregation, bogus: 1 })
+    ).toEqual({
+      value: null,
+      diagnostics: [expect.objectContaining({ code: 'unsupported_option', path: 'bogus' })],
+    });
+  });
 });

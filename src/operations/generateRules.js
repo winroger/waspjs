@@ -29,7 +29,7 @@ export function generateRules(options) {
     useTypes: options.useTypes ?? false,
     grammar: options.grammar ?? [],
   };
-  diagnostics.push(...validateRuleGenerator(settings));
+  for (const diagnostic of validateRuleGenerator(settings)) diagnostics.push(diagnostic);
   if (hasErrors(diagnostics)) return { value: null, diagnostics };
   const { parts, selfPart, selfConnection, useTypes, grammar } = settings;
   // Without a grammar, one pass with no type pair; useTypes then decides the match.

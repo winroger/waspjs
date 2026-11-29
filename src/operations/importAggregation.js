@@ -16,7 +16,8 @@ import { hasErrors, issue, validateOptions } from '../validation/common.js';
  * only reconstruction finds, such as a singular base pose, returns import_failed.
  * Format 'placement' reads a placement record (toPlacementData) against
  * `definitions` with Aggregation.fromPlacementData; its ModelError codes, such as
- * definition_mismatch or missing_base, become error diagnostics.
+ * definition_mismatch or missing_base, become error diagnostics. For every format,
+ * option errors such as an unsupported key return value null without reading.
  * @param {object} options
  * @param {'core'|'placement'} options.format Required explicit selector
  * @param {unknown} options.data Parsed finite JSON record
@@ -45,21 +46,24 @@ export function importAggregation(options) {
       'definitions',
       'Only placement records use definitions'
     );
-  else diagnostics.push(...validateAggregationData(data));
+  else {
+    // One by one: large data can report more diagnostics than a call takes arguments.
+    for (const diagnostic of validateAggregationData(data)) diagnostics.push(diagnostic);
+  }
   if (hasErrors(diagnostics)) return { value: null, diagnostics };
   return attemptRead(() => Aggregation.fromData(data), 'import_failed', diagnostics);
 }
 
 function importPlacement(data, definitions, diagnostics) {
-  if (!(definitions instanceof Aggregation)) {
+  if (!(definitions instanceof Aggregation))
     issue(
       diagnostics,
       'missing_definitions',
       'definitions',
       'A placement record needs the definitions Aggregation it was saved against'
     );
-    return { value: null, diagnostics };
-  }
+  // Option errors, such as an unsupported key, prevent the read.
+  if (hasErrors(diagnostics)) return { value: null, diagnostics };
   return attemptRead(() => Aggregation.fromPlacementData(data, definitions), null, diagnostics);
 }
 

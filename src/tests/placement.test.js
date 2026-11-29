@@ -103,6 +103,17 @@ describe('Aggregation.placePartAtConnection', () => {
     expect(aggregation.toData()).toEqual(before);
   });
 
+  it('reports a rule connection that the base Part lacks without changing state', () => {
+    const aggregation = new Aggregation('dangling', [boxPart('A')], [new Rule('A', 1, 'A', 5)], 42);
+    aggregation.placeFirstPart('A');
+    const before = clone(aggregation.toData());
+    expect(aggregation.placePartAtConnection(0, 1, 'A', 5)).toEqual({
+      value: null,
+      diagnostics: [expect.objectContaining({ code: 'unknown_connection', path: 'connectionBId' })],
+    });
+    expect(aggregation.toData()).toEqual(before);
+  });
+
   it('treats Object prototype names as unknown Parts but accepts a Part with such a name', () => {
     const name = 'constructor';
     expect(new Aggregation('empty', [], [], 42).placeFirstPart(name)).toMatchObject({

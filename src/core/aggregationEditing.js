@@ -48,6 +48,15 @@ function assertEditState(aggregation) {
       throw new ModelError('Occupied connection remains active', 'invalid_occupancy');
 }
 
+/**
+ * Replace the contents of the live placed-Parts array in place. A loop, not
+ * splice(0, n, ...items), which fails beyond the engine's argument limit.
+ */
+function replaceItems(target, items) {
+  target.length = items.length;
+  for (let i = 0; i < items.length; i++) target[i] = items[i];
+}
+
 /** @throws {ModelError} The value is not a positive rigid Matrix4 */
 function assertEditTransform(matrix, label) {
   if (!matrix?.isMatrix4) throw new ModelError('Expected a Matrix4', 'invalid_transform');
@@ -118,11 +127,7 @@ export function editAssembly(aggregation, action) {
     stage.graph = sequenceGraph(stage.aggregatedParts);
     assertEditState(stage);
     // No host callbacks or random draws happen before this commit.
-    aggregation.aggregatedParts.splice(
-      0,
-      aggregation.aggregatedParts.length,
-      ...stage.aggregatedParts
-    );
+    replaceItems(aggregation.aggregatedParts, stage.aggregatedParts);
     aggregation.graph = stage.graph;
     aggregation._nextId = stage._nextId;
     aggregation.removedParts = stage.removedParts;
@@ -222,7 +227,7 @@ export function removeBranch(aggregation, partId) {
       aggregation.graph.removeNode(part.id);
     }
     const kept = aggregation.aggregatedParts.filter((part) => !removedIds.has(part.id));
-    aggregation.aggregatedParts.splice(0, aggregation.aggregatedParts.length, ...kept);
+    replaceItems(aggregation.aggregatedParts, kept);
     return success([...aggregation.removedParts]);
   });
 }

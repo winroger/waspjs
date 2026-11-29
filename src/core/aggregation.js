@@ -32,14 +32,8 @@ export class Aggregation {
     this.graph = new Graph();
     this.mode = mode;
     this.collisionCheck = true;
-    /**
-     * Runtime collision policy for placement and editing, not serialized:
-     * 'enforce' rejects colliding placements while collisionCheck (GH coll_check) is
-     * true; 'off' skips the check without changing the stored flag.
-     * JS-specific: lets an app show collisions instead of rejecting them.
-     * @type {'enforce'|'off'}
-     */
-    this.collisionPolicy = 'enforce';
+    /** @internal @private See collisionPolicy. @type {'enforce'|'off'} */
+    this._collisionPolicy = 'enforce';
     /** @type {Part[]} Parts removed by the last removal edit */
     this.removedParts = [];
     /** @internal @private Unknown record keys, including field and catalog, written back unchanged. */
@@ -52,16 +46,26 @@ export class Aggregation {
     this.activePartTypes = null;
     /** @internal @private Monotonic ID counter; an unsafe value means allocation is exhausted. */
     this._nextId = 0;
+    /**
+     * @internal @private RuleIndex checked once for a growth batch, with the rules
+     * array it indexes; null outside a batch.
+     * @type {{rules: Rule[], index: RuleIndex}|null}
+     */
+    this._batchRuleIndex = null;
   }
 
   /**
    * Reconstruct Full/Light core data, validate placed state and restore the graph.
-   * The random cursor is not restored. Compatibility limitation: field, catalog,
-   * global_constraints and mode are kept and written back unchanged, but not
-   * evaluated; compact Save/Load data is rejected.
+   * As in GH, a placed record with inline geometry is read without its base and
+   * needs its own collider; other records rebuild geometry and collider from the
+   * base. The random cursor is not restored. Compatibility limitation: field,
+   * catalog, global_constraints and mode are kept and written back unchanged, but
+   * not evaluated; compact Save/Load data is rejected.
    * @param {import('../types/index.js').AggregationData} data
    * @returns {Aggregation}
-   * @throws {ModelError} Payload or placed state is invalid or outside the supported subset
+   * @throws {ModelError} Payload or placed state is invalid or outside the supported
+   *   subset; a record error's path starts with the record (`parts[2].dim`,
+   *   `aggregated_parts["7"].collider`), as in validateAggregationData
    */
   static fromData(data) {
     return readAggregation(Aggregation, data);
@@ -128,15 +132,42 @@ export class Aggregation {
 
   /**
    * The RuleIndex of `rules`, built on first use and shared by every Aggregation and
-   * working copy that holds the same array. It is rebuilt when `rules` is replaced or
-   * changes length; after editing Rule endpoints in place, assign a new array.
-   * Placement and import reset rule tables through it, so an app with a large rule
-   * set pays one indexing pass instead of a scan per placed Part.
+   * working copy that holds the same array. It is rebuilt when `rules` is replaced,
+   * changes length or holds a different Rule object at any position, which each
+   * access checks in one pass over the array; a growth batch checks it once. Edits
+   * of Rule endpoints in place are not detected: replace the Rule or assign a new
+   * array. Placement and import reset rule tables through it, so an app with a large
+   * rule set pays one indexing pass instead of a scan per placed Part.
    * JS-specific view.
    * @returns {RuleIndex}
    */
   get ruleIndex() {
     return ruleIndexFor(this.rules);
+  }
+
+  /**
+   * Runtime collision policy for placement, queries and editing, not serialized:
+   * 'enforce' rejects colliding placements while collisionCheck (GH coll_check) is
+   * true; 'off' skips the check without changing the stored flag. 'enforce' by default.
+   * JS-specific: lets an app show collisions instead of rejecting them.
+   * @returns {'enforce'|'off'}
+   */
+  get collisionPolicy() {
+    return this._collisionPolicy;
+  }
+
+  /**
+   * @param {'enforce'|'off'} value
+   * @throws {ModelError} invalid_option for any other value; the policy is unchanged
+   */
+  set collisionPolicy(value) {
+    if (value !== 'enforce' && value !== 'off')
+      throw new ModelError(
+        `Unknown collision policy: ${String(value)}`,
+        'invalid_option',
+        'collisionPolicy'
+      );
+    this._collisionPolicy = value;
   }
 
   /**
@@ -186,7 +217,8 @@ export class Aggregation {
    * JS-specific query.
    * @param {number|string} partId
    * @returns {Array<number|string>}
-   * @throws {ModelError} The parent chain is cyclic or names a missing Part
+   * @throws {ModelError} cyclic_hierarchy when the parent chain is cyclic;
+   *   unknown_part when it names a missing Part
    */
   getComponentIds(partId) {
     return queries.branchIds(this, partId, true);
@@ -218,7 +250,8 @@ export class Aggregation {
    * @param {number} connectionId Open connection index on the parent
    * @param {string} partName Base definition name
    * @param {number} connectionBId Connection index on the new Part
-   * @returns {import('../types/index.js').WorkflowResult<Part>} Registered Part or diagnostics
+   * @returns {import('../types/index.js').WorkflowResult<Part>} Registered Part or
+   *   diagnostics; unknown_connection when the rule names a connection the base Part lacks
    */
   placePartAtConnection(parentPartId, connectionId, partName, connectionBId) {
     return placement.placeAtConnection(this, parentPartId, connectionId, partName, connectionBId);
@@ -288,7 +321,9 @@ export class Aggregation {
   /**
    * Try one random placement, or seed an empty aggregation. Updates parenting,
    * occupancy and graph on success; stops without placing when rules or geometry
-   * block progress.
+   * block progress. A drawn rule that collides, or names a Part or connection the
+   * base definitions lack, is skipped and another one drawn.
+   * GH-Wasp difference: GH aggregate_rnd raises on a rule with a missing endpoint.
    * @returns {import('../types/index.js').WorkflowResult<Part>} Registered Part or diagnostics
    */
   addPartToAggregation() {
@@ -448,7 +483,8 @@ export class Aggregation {
    * @param {Graph|null} [customGraph=null] Use outgoing graph connections instead of geometry
    * @param {number} [tolerance=0.002] Model units; pinned reference-run GH tolerance
    * @returns {number[]} Free indices into part.connections, not Connection.id values
-   * @throws {ModelError} Invalid flag, tolerance, graph or connection origin
+   * @throws {ModelError} invalid_option (path connectionsOnly, tolerance or customGraph)
+   *   for an invalid argument; invalid_plane for a nonfinite connection origin
    */
   checkBlockedConnections(part, connectionsOnly = false, customGraph = null, tolerance = 0.002) {
     return queries.freeConnections(this, part, connectionsOnly, customGraph, tolerance);
@@ -470,7 +506,8 @@ export class Aggregation {
    *   tolerance 0.002, angleTolerance 1e-5, checkRules false
    * @returns {ConnectionContact[]} Sorted by first Part, first connection, then second
    *   Part in sequence order; without a part, firstId precedes secondId in sequence
-   * @throws {ModelError} invalid_option, or invalid_plane for a nonfinite origin
+   * @throws {ModelError} invalid_option for options that are not an object, an
+   *   unknown key (path: the key) or an invalid value; invalid_plane for a nonfinite origin
    */
   getConnectionContacts(options = {}) {
     return queries.connectionContacts(this, options);

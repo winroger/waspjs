@@ -7,7 +7,7 @@ import advancedReference from './fixtures/gh-advanced-part-reference.json';
 import catalogReference from './fixtures/gh-catalog-reference.json';
 import fieldReference from './fixtures/gh-field-reference.json';
 import smartReference from './fixtures/gh-smart-attribute-reference.json';
-import { clone, expectNumeric, json, withoutPlaneZ } from './helpers/data.js';
+import { clone, expectNumeric, json, thrown, withoutPlaneZ } from './helpers/data.js';
 import { corpusAggregation, corpusChain } from './helpers/aggregations.js';
 
 const codes = (result) => result.diagnostics.map((diagnostic) => diagnostic.code);
@@ -229,6 +229,55 @@ describe('importAggregation diagnostics', () => {
     expect(result.value).toBeNull();
     expect(codes(result)).toContain('invalid_parent');
     expect(raw).toEqual(before);
+  });
+
+  it.each([
+    [
+      'a placed record with inline geometry and no collider',
+      'aggregated_parts["1"].collider',
+      'missing_base',
+      (raw) => delete raw.aggregated_parts[1].collider,
+    ],
+    [
+      'a placed record without geometry or a base',
+      'aggregated_parts["1"].geometry',
+      'missing_base',
+      (raw) => {
+        delete raw.aggregated_parts[1].geometry;
+        raw.aggregated_parts[1].name = 'missing';
+      },
+    ],
+    [
+      'a partial numeric token in a placed transform',
+      'aggregated_parts["1"].transform.M03',
+      'invalid_transform',
+      (raw) => (raw.aggregated_parts[1].transform.M03 = '1abc'),
+    ],
+    [
+      'a coerced vertex coordinate',
+      'aggregated_parts["0"].geometry.vertices[0]',
+      'invalid_vertex',
+      (raw) => (raw.aggregated_parts[0].geometry.vertices[0][0] = '1'),
+    ],
+    [
+      'a partial numeric dim on a base Part',
+      'parts[0].dim',
+      'invalid_extent',
+      (raw) => (raw.parts[0].dim = '1abc'),
+    ],
+    [
+      'a malformed Rule flag',
+      'rules[0].active',
+      'invalid_active',
+      (raw) => (raw.rules[0].active = 'yes'),
+    ],
+  ])('reports %s at the same path in validation and reading', (_case, path, code, change) => {
+    const raw = json(corpusChain(2).toData());
+    change(raw);
+    expect(errors(importCore(raw))).toEqual([
+      expect.objectContaining({ code, path: `data.${path}` }),
+    ]);
+    expect(thrown(() => Aggregation.fromData(raw))).toMatchObject({ code, path });
   });
 
   it('rejects mesh values that would create nonfinite buffers', () => {

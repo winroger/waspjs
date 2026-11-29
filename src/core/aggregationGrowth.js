@@ -5,6 +5,13 @@ import { attempt } from './aggregationResults.js';
 /** Codes that end a growth batch normally instead of failing it. */
 const growthStops = new Set(['id_exhausted', 'no_available_part', 'no_valid_placement']);
 
+/**
+ * Placement failures after which random growth draws again: a collision, and a rule
+ * whose Part or connection the base definitions lack, which is skipped like a missing
+ * rule. GH-Wasp difference: GH aggregate_rnd raises on such a rule.
+ */
+const retriedPlacements = new Set(['collision', 'unknown_part', 'unknown_connection']);
+
 /** Placement draws per Part before random growth gives up. */
 const placementAttempts = 1000;
 
@@ -76,7 +83,8 @@ export function addRandomPart(aggregation) {
         rule.partB,
         rule.connectionB
       );
-      if (placed.value !== null || placed.diagnostics[0].code !== 'collision') return placed;
+      if (placed.value !== null || !retriedPlacements.has(placed.diagnostics[0].code))
+        return placed;
     }
     return failure('no_valid_placement', `No valid rule found after ${placementAttempts} attempts`);
   });
@@ -92,17 +100,25 @@ export function addRandomPart(aggregation) {
 export function growRandom(aggregation, count) {
   if (!Number.isSafeInteger(count) || count < 0)
     return failure('invalid_count', 'Growth count must be a nonnegative safe integer', 'count');
-  let added = 0;
-  while (added < count) {
-    const result = aggregation.addPartToAggregation();
-    if (result.value === null) {
-      const [diagnostic] = result.diagnostics;
-      if (added === 0 && !growthStops.has(diagnostic.code)) return result;
-      return growthResult(count, added, diagnostic.code, diagnostic.message);
+  // Only library code runs between the placements of a batch, so the rules array is
+  // checked against its index once instead of once per placed Part.
+  const outerBatch = aggregation._batchRuleIndex;
+  aggregation._batchRuleIndex = { rules: aggregation.rules, index: aggregation.ruleIndex };
+  try {
+    let added = 0;
+    while (added < count) {
+      const result = aggregation.addPartToAggregation();
+      if (result.value === null) {
+        const [diagnostic] = result.diagnostics;
+        if (added === 0 && !growthStops.has(diagnostic.code)) return result;
+        return growthResult(count, added, diagnostic.code, diagnostic.message);
+      }
+      added++;
     }
-    added++;
+    return growthResult(count, added);
+  } finally {
+    aggregation._batchRuleIndex = outerBatch;
   }
-  return growthResult(count, added);
 }
 
 /** @import { Aggregation } from './aggregation.js' */

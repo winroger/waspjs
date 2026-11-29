@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { Matrix4 } from 'three';
 import { ModelError } from '../index.js';
-import { translation } from './helpers/data.js';
+import { thrown, translation } from './helpers/data.js';
 import { boxAssembly, chain } from './helpers/aggregations.js';
 
 // A chain A0–A1 along X (connection 1 at +X, 0 at −X) plus a detached A whose
@@ -97,6 +97,14 @@ describe('connection contacts', () => {
     const assembly = scene();
     for (const options of [{ tolerance: -1 }, { angleTolerance: NaN }, { checkRules: 1 }])
       expect(() => assembly.getConnectionContacts(options)).toThrow(ModelError);
+    for (const options of [null, 'part', [], 0.01])
+      expect(thrown(() => assembly.getConnectionContacts(options))).toMatchObject({
+        code: 'invalid_option',
+      });
+    expect(thrown(() => assembly.getConnectionContacts({ tolerence: 0.01 }))).toMatchObject({
+      code: 'invalid_option',
+      path: 'tolerence',
+    });
     assembly.getParts()[0].connections[0].plane.origin.x = Infinity;
     expect(() => assembly.getConnectionContacts()).toThrow(/origin/);
   });

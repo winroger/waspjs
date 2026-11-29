@@ -1,6 +1,15 @@
 /** WaspJS tests — Loose time bounds for large catalogs, rule sets and assemblies; guards against quadratic paths. */
 import { describe, expect, it } from 'vitest';
-import { Aggregation, Rule, importAggregation, validateAggregationData } from '../index.js';
+import {
+  Aggregation,
+  Collider,
+  Part,
+  Rule,
+  importAggregation,
+  meshFromData,
+  validateAggregationData,
+} from '../index.js';
+import { nextIdAfter } from '../core/transport/aggregationModel.js';
 import { boxPart } from './helpers/parts.js';
 
 const elapsed = (action) => {
@@ -30,6 +39,42 @@ describe('performance bounds', () => {
     const imported = elapsed(() => importAggregation({ format: 'core', data }));
     expect(imported.value.value).toBeInstanceOf(Aggregation);
     expect(imported.ms).toBeLessThan(4000);
+  });
+
+  it('edits more placed Parts than a call takes arguments', () => {
+    // Lightweight placed Parts: one shared triangle mesh, no connections or collider meshes.
+    const mesh = meshFromData({
+      vertices: [
+        [0, 0, 0],
+        [1, 0, 0],
+        [0, 1, 0],
+      ],
+      faces: [[0, 1, 2]],
+    });
+    const collider = new Collider([]);
+    const triangle = new Part('T', mesh, [], collider, [], 1);
+    // Above the argument limit of a Vitest worker (about 300,000) and of browsers.
+    const count = 500000;
+    const assembly = new Aggregation('large', [triangle], [], 1);
+    const parts = Array.from({ length: count }, (_, id) => {
+      assembly.graph.addNode(id);
+      return new Part('T', mesh, [], collider, [], 1, id);
+    });
+    assembly.aggregatedParts = parts;
+    assembly.nextId = count;
+    expect(assembly.removePartOnly(7).diagnostics).toEqual([]);
+    expect(assembly.removePartFromAggregation(5).diagnostics).toEqual([]);
+    expect(assembly.getParts()).toBe(parts);
+    expect(parts).toHaveLength(count - 2);
+    expect(assembly.graph.getNodes()).toHaveLength(count - 2);
+  });
+
+  it('continues loaded IDs after the largest of more IDs than a call takes arguments', () => {
+    // Reloading this many Parts builds a mesh per Part, so the ID scan is checked alone.
+    const parts = Array.from({ length: 500000 }, (_, index) => ({ id: index * 2 }));
+    parts.push({ id: 'text' }, { id: Infinity });
+    expect(nextIdAfter(parts)).toBe(999999);
+    expect(nextIdAfter([{ id: 'a' }, { id: 'b' }])).toBe(2);
   });
 
   it('places Parts without rescanning a large rule set', () => {

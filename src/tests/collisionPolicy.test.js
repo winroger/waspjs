@@ -1,7 +1,7 @@
 /** WaspJS tests — Runtime collision policy, next-ID access and working copies that share definitions. */
 import { describe, expect, it } from 'vitest';
 import { Aggregation, ModelError } from '../index.js';
-import { translation } from './helpers/data.js';
+import { thrown, translation } from './helpers/data.js';
 import { boxAssembly, chain } from './helpers/aggregations.js';
 
 // A chain of two A's and a detached A that occupies the next chain position.
@@ -25,13 +25,17 @@ describe('collision policy', () => {
     expect(Aggregation.fromData(assembly.toData()).collisionPolicy).toBe('enforce');
   });
 
-  it('rejects an unknown policy as a diagnostic', () => {
+  it('rejects an unknown policy on assignment and keeps the current one', () => {
     const assembly = blocked();
-    assembly.collisionPolicy = 'report';
-    expect(assembly.placePartAtConnection(1, 1, 'A', 0).diagnostics[0]).toMatchObject({
-      code: 'invalid_option',
-      path: 'collisionPolicy',
-    });
+    assembly.collisionPolicy = 'off';
+    for (const policy of ['report', 'OFF', null, undefined, true])
+      expect(thrown(() => (assembly.collisionPolicy = policy))).toMatchObject({
+        name: 'ModelError',
+        code: 'invalid_option',
+        path: 'collisionPolicy',
+      });
+    expect(assembly.collisionPolicy).toBe('off');
+    expect(assembly.placePartAtConnection(1, 1, 'A', 0).value).not.toBeNull();
   });
 
   it('keeps placement results identical with the bounds pre-check', () => {

@@ -58,6 +58,26 @@ describe('RuleIndex', () => {
     expect(first.ruleIndex.rulesFor('A', 1)).toEqual([]);
   });
 
+  it('is rebuilt when a rule is replaced in place, for placement and growth', () => {
+    const rules = [new Rule('A', 1, 'A', 0)];
+    const assembly = new Aggregation('swap', [boxPart('A')], rules, 1);
+    assembly.collisionCheck = false;
+    const built = assembly.ruleIndex;
+    expect(assembly.ruleIndex).toBe(built);
+    rules[0] = new Rule('A', 0, 'A', 1);
+    expect(assembly.ruleIndex).not.toBe(built);
+    expect(assembly.ruleIndex.rulesFor('A', 0)).toEqual([rules[0]]);
+    expect(assembly.ruleIndex.rulesFor('A', 1)).toEqual([]);
+    const first = assembly.placeFirstPart('A').value;
+    expect(first.connections[0].rulesTable).toEqual([rules[0]]);
+    expect(first.connections[1].rulesTable).toEqual([]);
+    rules[0] = new Rule('A', 1, 'A', 0);
+    expect(assembly.aggregateRandom(1).value.added).toBe(1);
+    const grown = assembly.getParts()[1];
+    expect(grown.connections[1].rulesTable).toEqual([rules[0]]);
+    expect(grown.connections[0].rulesTable).toEqual([]);
+  });
+
   it('builds placed rule tables from the index during placement and import', () => {
     const rules = [new Rule('A', 1, 'A', 0), new Rule('A', 1, 'A', 0), new Rule('A', 0, 'A', 1)];
     const assembly = new Aggregation('chain', [boxPart('A')], rules, 1);

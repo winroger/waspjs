@@ -122,7 +122,9 @@ export function validateAggregationData(data) {
   const views = new Map();
   let isPlacedValid = true;
   forEachRecord(data.aggregated_parts, 'data.aggregated_parts', diagnostics, (raw, path) => {
-    const hasBase = bases.get(raw?.name)?.count === 1;
+    // As in the reader, a record with inline geometry is read without its base.
+    const hasBase =
+      !(isRecord(raw) && Object.hasOwn(raw, 'geometry')) && bases.get(raw?.name)?.count === 1;
     const view = read(path, () => checkPartData(raw, hasBase, report(path)));
     if (!view) {
       isPlacedValid = false;

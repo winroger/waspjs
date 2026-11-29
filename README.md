@@ -131,8 +131,9 @@ const contacts = draft.getConnectionContacts({ checkRules: true }); // touching,
 ```
 
 A copy shares its definitions' base Parts and rules. `assembly.ruleIndex` is built once
-per rules array: pass it to `part.resetPart(...)` or `connection.generateRulesTable(...)`,
-or call `ruleIndex.hasRule(...)`, instead of rescanning large rule sets.
+per rules array and rebuilt when a Rule in it is replaced: pass it to
+`part.resetPart(...)` or `connection.generateRulesTable(...)`, or call
+`ruleIndex.hasRule(...)`, instead of rescanning large rule sets.
 `assembly.nextId` (forward only) is the next Part ID. `generateRules({ parts })` builds
 directed rules like the GH Rules Generator.
 
