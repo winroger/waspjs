@@ -1,9 +1,10 @@
 # Node.js dependencies
 node_modules/
 
-# Build output
+# Build output and local-only docs/tools
 dist/
 docs/
+tools/
 
 # macOS system files
 .DS_Store

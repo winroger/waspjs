@@ -1,7 +1,6 @@
 /**
  * WaspJS — measured GH-Wasp Part compatibility checks.
  * Upstream modules: src/wasp/core/parts.py, connection.py and colliders.py
- * Reference capture and limitations: wasp-workspace/validation/WASP-002/README.md
  */
 import { describe, expect, it } from 'vitest';
 import { writeFileSync } from 'node:fs';

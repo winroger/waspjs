@@ -1,6 +1,6 @@
 /**
  * WaspJS — right-handed connection frames measured against Rhino/GH-Wasp.
- * Reference: wasp-workspace/validation/WASP-010/README.md
+ * Reference: measured Rhino/GH-Wasp frames in fixtures/gh-plane-reference.json
  */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';

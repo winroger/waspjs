@@ -3221,7 +3221,6 @@
     "python_version": "2.7.12 (2.7.12.1000)\n[.NETCoreApp,Version=v3.1 on .NET 8.0.14 (64-bit)]",
     "rhino_version": "8.33.26188.13002",
     "scope": "Actual Attribute/Part paths, value-type inventory, deferred Smart/Internal probes; no DisCo",
-    "source_manifest": "../WASP-002/source-manifest.json",
     "wasp_global_tolerance": 0.002
   },
   "unsupported_reader": {

@@ -2,7 +2,7 @@
   "name": "webwaspjs",
   "version": "0.3.11",
   "type": "module",
-  "description": "JavaScript port of WASP for discrete aggregations (Three.js)",
+  "description": "Load, grow, edit and export Wasp discrete assemblies in JavaScript",
   "main": "dist/index.cjs",
   "module": "dist/index.js",
   "exports": {
@@ -12,18 +12,16 @@
     }
   },
   "files": [
-    "dist",
-    "REFERENCE.md",
-    "RELEASE_NOTES.md"
+    "dist"
   ],
   "scripts": {
     "build": "tsup",
     "test": "vitest --run",
     "test:watch": "vitest watch",
     "lint": "eslint \"src/**/*.js\"",
-    "format": "prettier --write \"src/**/*.js\" \"*.config.js\" README.md REFERENCE.md CONTRIBUTING.md ARCHITECTURE.md RELEASE_NOTES.md package.json .prettierrc",
+    "format": "prettier --write \"src/**/*.js\" \"*.config.js\" README.md package.json .prettierrc",
     "prepack": "npm run build",
-    "format:check": "prettier --check \"src/**/*.js\" \"*.config.js\" README.md REFERENCE.md CONTRIBUTING.md ARCHITECTURE.md RELEASE_NOTES.md package.json .prettierrc"
+    "format:check": "prettier --check \"src/**/*.js\" \"*.config.js\" README.md package.json .prettierrc"
   },
   "repository": {
     "type": "git",

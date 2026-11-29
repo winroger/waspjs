@@ -1760,7 +1760,7 @@
     "python_platform": "cli",
     "python_version": "2.7.120 (2.7.12.1000)\n[.NETCoreApp,Version=v3.1 on .NET 10.0.8 (64-bit)]",
     "rhino_version": "8.36.26296.17002",
-    "scope": "WASP-070 scalar Field data/queries/rigid transform and unique-gradient chain growth; no components, catalog or constraints",
+    "scope": "scalar Field data/queries/rigid transform and unique-gradient chain growth; no components, catalog or constraints",
     "wasp_global_tolerance": 0.002,
     "source_hashes": {
       "__init__.py": "00c0694448455916cac0e786a5c2fa3591a50db9413911eeaec26d1a772ce4e2",

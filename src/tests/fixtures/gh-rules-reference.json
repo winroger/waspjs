@@ -5235,7 +5235,6 @@
     "random_state_restored": true,
     "rhino_version": "8.33.26188.13002",
     "scope": "Rules Generator main extracted unchanged with AST; GH core forced choices and candidates",
-    "source_manifest": "../WASP-002/source-manifest.json",
     "wasp_global_tolerance": 0.002
   }
 }
