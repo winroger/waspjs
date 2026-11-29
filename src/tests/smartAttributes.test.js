@@ -4,13 +4,14 @@ import { Matrix4, BufferGeometry, Float32BufferAttribute, Mesh, Group } from 'th
 import { writeFileSync } from 'node:fs';
 import process from 'node:process';
 import * as api from '../index.js';
-import { Part, Aggregation, Collider, meshFromData } from '../index.js';
+import { Attribute, Part, Aggregation, Collider, meshFromData } from '../index.js';
 import corpus from './fixtures/gh-smart-attribute-cases.json';
 import reference from './fixtures/gh-smart-attribute-reference.json';
 import dockingCorpus from './fixtures/gh-rules-cases.json';
 const clone = (value) => globalThis.structuredClone(value);
 const transforms = corpus.transforms.map((rows) => new Matrix4().set(...rows.flat()));
 const base = () => Part.fromData(clone(reference.base));
+const records = (part) => part.attributes.map((attribute) => attribute.toData());
 // GH omits redundant Z in planes. This comparison does not hide other fields.
 function normalized(value) {
   if (Array.isArray(value)) return value.map(normalized);
@@ -85,8 +86,8 @@ describe('SmartAttribute records measured in GH', () => {
                 ? placed.transform(transforms[1])
                 : path === 'full'
                   ? Part.fromData(placed.toData())
-                  : Part.fromData(placed.toData(false, false), source);
-      compare(result.attributes, reference.part_paths[path]);
+                  : Part.fromData(placed.toData(false), source);
+      compare(records(result), reference.part_paths[path]);
       expect(source.toData()).toEqual(before);
     });
   }
@@ -98,13 +99,14 @@ describe('SmartAttribute records measured in GH', () => {
     });
     const source = base();
     for (const copy of [source.copy(), source.transform(transforms[0])]) {
-      const attribute = copy.attributes[0];
-      attribute.connections[0].id = 77;
-      attribute.connections[0].plane.origin[0] = 123;
-      attribute.conn_mask[0] = -1;
-      attribute.values[0].value = 'changed';
+      copy.attributes[0].values[0].value = 'changed';
+      const record = copy.attributes[0].toData();
+      record.connections[0].id = 77;
+      record.connections[0].plane.origin[0] = 123;
+      record.conn_mask[0] = -1;
+      expect(copy.attributes[0].toData().conn_mask[0]).not.toBe(-1);
     }
-    compare(source.attributes, reference.part_paths.source);
+    compare(records(source), reference.part_paths.source);
   });
   it('preserves unknown envelope, connection, plane and value metadata independently', () => {
     const data = clone(corpus.attributes[0]);
@@ -112,13 +114,13 @@ describe('SmartAttribute records measured in GH', () => {
     data.connections[0].vendor = { nested: [2] };
     data.connections[0].plane.vendor = { nested: [3] };
     data.values[0].vendor = { nested: [4] };
-    const source = new Part('A', base().geo, [], base().collider, [data]);
-    const copy = source.copy().transform(transforms[0]).attributes[0];
+    const source = new Part('A', base().geo, [], base().collider, [Attribute.fromData(data)]);
+    const copy = source.copy().transform(transforms[0]).attributes[0].toData();
     expect(copy).toEqual(data);
     copy.vendor.nested[0] = 8;
     copy.connections[0].vendor.nested[0] = 8;
     copy.connections[0].plane.vendor.nested[0] = 8;
-    expect(source.attributes[0]).toEqual(data);
+    expect(source.attributes[0].toData()).toEqual(data);
   });
 });
 describe('geometric free slots', () => {
@@ -166,9 +168,9 @@ describe('geometric free slots', () => {
         const loaded = Aggregation.fromData(raw);
         const free = reference.cases[id].free;
         expect(loaded.checkBlockedConnections(loaded.aggregatedParts[0])).toEqual(free);
-        expect(loaded.aggregatedParts[0].attributes).toEqual(a.aggregatedParts[0].attributes);
+        expect(records(loaded.aggregatedParts[0])).toEqual(records(a.aggregatedParts[0]));
         const again = Aggregation.fromData(loaded.toData(full));
-        expect(again.aggregatedParts[0].attributes).toEqual(a.aggregatedParts[0].attributes);
+        expect(records(again.aggregatedParts[0])).toEqual(records(a.aggregatedParts[0]));
         expect(again.checkBlockedConnections(again.aggregatedParts[0])).toEqual(free);
       });
     }
@@ -190,15 +192,14 @@ describe('geometric free slots', () => {
     const result = a.placePartAtConnection(0, 0, 'A', 1);
     expect(result.value !== null).toBe(true);
     expect(result.value.attributes[0].values[0].value).toEqual([3, 2, 3]);
-    compare(result.value.attributes[0].connections, attribute.connections);
-    compare(a.parts.A.attributes, [attribute]);
+    compare(result.value.attributes[0].toData().connections, attribute.connections);
+    compare(records(a.parts.A), [attribute]);
   });
   it('recovers missing legacy Light attributes once and retains explicit empty arrays', () => {
     const b = base();
     const p = b.transform(transforms[0]);
     const raw = p.toData(false, false);
-    delete raw.attributes;
-    compare(Part.fromData(raw, b).attributes, reference.part_paths.placed);
+    compare(records(Part.fromData(raw, b)), reference.part_paths.placed);
     raw.attributes = [];
     expect(Part.fromData(raw, b).attributes).toEqual([]);
   });
@@ -298,7 +299,7 @@ if (process.env.WASP_SMART_OUTPUT) {
     ['placed', source.transform(transforms[0])],
     ['chained', source.transform(transforms[0]).transform(transforms[1])],
   ]) {
-    exports[key] = { base: source.toData(), full: p.toData(), light: p.toData(false, false) };
+    exports[key] = { base: source.toData(), full: p.toData(), light: p.toData(false) };
   }
   writeFileSync(
     process.env.WASP_SMART_OUTPUT,

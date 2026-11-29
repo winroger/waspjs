@@ -115,10 +115,8 @@ describe('checked numeric reference tokens', () => {
     raw.aggregated_parts_sequence = ['42-beam'];
     raw.graph = {};
     expect(importAggregation({ format: 'core', data: raw }).value.getParts()[0].id).toBe('42-beam');
-    // The legacy reader keeps its historical parsing contract; checked import is the strict boundary.
-    expect(
+    expect(() =>
       Rule.fromData({ part1: 'A', conn1: '0-invalid', part2: 'B', conn2: 1, active: true })
-        .connectionA
-    ).toBe(0);
+    ).toThrow(/integer conn1/);
   });
 });

@@ -4,7 +4,7 @@ import { Matrix4 } from 'three';
 import { writeFileSync } from 'node:fs';
 import process from 'node:process';
 import * as api from '../index.js';
-import { Attribute, Part, Aggregation } from '../index.js';
+import { Attribute, Part, Aggregation, ModelError } from '../index.js';
 import corpus from './fixtures/gh-attribute-cases.json';
 import reference from './fixtures/gh-attribute-reference.json';
 import fixture from './fixtures/minimal-part.json';
@@ -13,6 +13,7 @@ const clone = (value) => globalThis.structuredClone(value);
 const transforms = corpus.transforms.map((rows) => new Matrix4().set(...rows.flat()));
 const attrs = () => corpus.attributes.map((spec) => clone(spec.data));
 const base = () => Part.fromData({ ...clone(fixture), attributes: attrs() });
+const records = (part) => part.attributes.map((attribute) => attribute.toData());
 function numeric(actual, expected) {
   if (typeof expected === 'number') expect(Math.abs(actual - expected)).toBeLessThanOrEqual(1e-5);
   else if (Array.isArray(expected)) {
@@ -154,47 +155,53 @@ describe('Part attribute integration', () => {
               ? placed
               : path === 'full'
                 ? Part.fromData(placed.toData())
-                : Part.fromData(placed.toData(false, false), source);
-      numeric(result.attributes, reference.part_paths[path]);
+                : Part.fromData(placed.toData(false), source);
+      numeric(records(result), reference.part_paths[path]);
       expect(source.toData()).toEqual(before);
     });
   }
-  it('accepts Attribute instances but retains the public JSON-array shape', () => {
+  it('stores independent Attribute instances', () => {
     const original = Attribute.fromData(corpus.attributes[1].data);
     const p = new Part('A', base().geo, [], base().collider, [original]);
-    expect(p.attributes[0]).toEqual(original.toData());
-    expect(p.attributes[0]).not.toBeInstanceOf(Attribute);
+    expect(p.attributes[0]).toBeInstanceOf(Attribute);
+    expect(p.attributes[0].toData()).toEqual(original.toData());
     original.values[0].value[0] = 99;
     expect(p.attributes[0].values[0].value[0]).toBe(1);
   });
   it('reconstructs missing legacy Light attributes with placement exactly once', () => {
     const source = base();
     const raw = source.transform(transforms[0]).toData(false, false);
-    delete raw.attributes;
     const loaded = Part.fromData(raw, source);
-    numeric(loaded.attributes, reference.part_paths.placed);
+    numeric(records(loaded), reference.part_paths.placed);
     expect(reference.part_paths.legacy_missing).toEqual([]);
     raw.attributes = [];
     expect(Part.fromData(raw, source).attributes).toEqual([]);
   });
-  it('keeps opaque legacy JSON metadata unchanged and isolated', () => {
-    const raw = [{ values: [{ position: [1, 2, 3] }], transformable: true }, null, 7, 'label'];
-    const p = new Part('A', base().geo, [], base().collider, raw);
-    const result = p.transform(transforms[0]);
-    expect(result.attributes).toEqual(raw);
-    result.attributes[0].values[0].position[0] = 99;
-    expect(p.attributes).toEqual(raw);
+  it('rejects attribute entries that are not Attribute records', () => {
+    for (const entry of [{ values: [], transformable: true }, null, 'label']) {
+      expect(() => Part.fromData({ ...clone(fixture), attributes: [entry] })).toThrow(ModelError);
+    }
+    const error = (() => {
+      try {
+        Part.fromData({ ...clone(fixture), attributes: [{ values: [], transformable: true }] });
+      } catch (thrown) {
+        return thrown;
+      }
+    })();
+    expect(error).toMatchObject({ code: 'invalid_attributes', path: 'attributes[0].class_type' });
+    const record = corpus.attributes[1].data;
+    expect(() => new Part('A', base().geo, [], base().collider, [record])).toThrow(ModelError);
   });
   it('transforms the previously inventoried Smart payload and retains static JSON', () => {
     const raw = clone(reference.deferred.smart);
-    const p = new Part('A', base().geo, [], base().collider, [raw]);
+    const p = new Part('A', base().geo, [], base().collider, [Attribute.fromData(raw)]);
     numeric(
       p.transform(transforms[0]).attributes[0].values,
       reference.deferred.smart_transformed.values
     );
     raw.transformable = false;
-    const staticPart = new Part('A', base().geo, [], base().collider, [raw]);
-    expect(staticPart.transform(transforms[0]).attributes).toEqual([raw]);
+    const staticPart = new Part('A', base().geo, [], base().collider, [Attribute.fromData(raw)]);
+    expect(records(staticPart.transform(transforms[0]))).toEqual([raw]);
   });
   it.each([true, false])(
     'retains transformed attributes through core aggregation roundtrip (Full=%s)',
@@ -207,9 +214,9 @@ describe('Part attribute integration', () => {
       const exported = a.toData(full);
       const before = clone(exported);
       const loaded = Aggregation.fromData(exported);
-      numeric(loaded.aggregatedParts[0].attributes, reference.part_paths.placed);
+      numeric(records(loaded.aggregatedParts[0]), reference.part_paths.placed);
       numeric(
-        Aggregation.fromData(loaded.toData(full)).aggregatedParts[0].attributes,
+        records(Aggregation.fromData(loaded.toData(full)).aggregatedParts[0]),
         reference.part_paths.placed
       );
       expect(exported).toEqual(before);
@@ -266,10 +273,9 @@ describe('temporary native-attribute omission', () => {
     };
     const p = Part.fromData({
       ...clone(fixture),
-      attributes: [attr.toData(), smart, { arbitrary: { type: 'RhinoCommonObject' } }],
+      attributes: [attr.toData(), smart],
     });
-    expect(p.transform(new Matrix4()).attributes[1]).toEqual({ ...smart, values: [] });
-    expect(p.attributes[2]).toEqual({ arbitrary: { type: 'RhinoCommonObject' } });
+    expect(p.transform(new Matrix4()).attributes[1].toData()).toEqual({ ...smart, values: [] });
   });
 });
 if (process.env.WASP_ATTRIBUTE_OUTPUT) {
@@ -277,6 +283,6 @@ if (process.env.WASP_ATTRIBUTE_OUTPUT) {
   const placed = source.transform(transforms[0]);
   writeFileSync(
     process.env.WASP_ATTRIBUTE_OUTPUT,
-    JSON.stringify({ full: placed.toData(), light: placed.toData(false, false) }, null, 2) + '\n'
+    JSON.stringify({ full: placed.toData(), light: placed.toData(false) }, null, 2) + '\n'
   );
 }

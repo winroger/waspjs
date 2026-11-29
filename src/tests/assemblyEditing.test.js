@@ -110,10 +110,10 @@ describe('exact-selection runtime fragments', () => {
     const one = a.insertFragment(fragment).value.parts;
     const two = a.insertFragment(fragment, translation(0, 20)).value.parts;
     expect(one.map((p) => p.parent)).toEqual([null, null]);
-    one[0].attributes[0].note.value = 'changed';
+    one[0].attributes[0].values[0].value.label = 'changed';
     one[0].geo.geometry.attributes.position.setX(0, 100);
-    expect(two[0].attributes[0].note.value).toBe('owned');
-    expect(fragment.parts[0].attributes[0].note.value).toBe('owned');
+    expect(two[0].attributes[0].values[0].value.label).toBe('owned');
+    expect(fragment.parts[0].attributes[0].values[0].value.label).toBe('owned');
     expect(two[0].geo.geometry.attributes.position.getX(0)).not.toBe(100);
     roundtrip(a);
   });

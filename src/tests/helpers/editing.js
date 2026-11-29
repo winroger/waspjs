@@ -1,7 +1,7 @@
 /** Synthetic public assembly fixtures; no manufacturer data. */
 import { BoxGeometry, Mesh, Matrix4, Vector3 } from 'three';
 import { expect } from 'vitest';
-import { Aggregation, Part, Plane, Connection, Collider, Rule } from '../../index.js';
+import { Aggregation, Attribute, Part, Plane, Connection, Collider, Rule } from '../../index.js';
 
 export const translation = (x = 0, y = 0, z = 0) => new Matrix4().makeTranslation(x, y, z);
 export function definition(name = 'A', length = 2, variants = false) {
@@ -18,7 +18,7 @@ export function definition(name = 'A', length = 2, variants = false) {
     })
   );
   return new Part(name, mesh, connections, new Collider([mesh.clone()]), [
-    { note: { value: 'owned' } },
+    new Attribute('note', [{ type: 'Dictionary', valid: true, value: { label: 'owned' } }], false),
   ]);
 }
 export function fixture({ parts = [definition('A'), definition('B', 4)] } = {}) {

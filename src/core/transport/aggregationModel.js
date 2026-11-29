@@ -143,10 +143,7 @@ export function readAggregation(Aggregation, data) {
 export function writeAggregation(aggregation, includeAggrGeo = true) {
   const extra = globalThis.structuredClone(aggregation._extraData);
   const aggregatedParts = Object.fromEntries(
-    aggregation.aggregatedParts.map((part) => [
-      String(part.id),
-      part.toData(includeAggrGeo, includeAggrGeo),
-    ])
+    aggregation.aggregatedParts.map((part) => [String(part.id), part.toData(includeAggrGeo)])
   );
   const aggregatedPartsSequence = aggregation.aggregatedParts.map((part) => part.id);
 

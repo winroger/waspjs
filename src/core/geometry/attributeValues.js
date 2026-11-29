@@ -1,59 +1,56 @@
-/** WaspJS — Typed Attribute geometry transformation; JS adapter for GH attributes.py. */
-import { ModelError } from '../../contracts/results.js';
-
+/** WaspJS — typed Attribute value placement. GH counterpart: attributes.py Attribute.transform. */
 import * as THREE from 'three';
+
+import { ModelError } from '../../contracts/results.js';
 import { Plane } from '../plane.js';
 import { assertPositiveRigidTransform } from './transforms.js';
 
+const TRANSFORMABLE_TYPES = ['Point', 'Line', 'Plane', 'Mesh'];
+
 /**
  * Transform a typed GH JSON geometry value without changing its source record.
- * JS host-API adapter: Rhino geometry copy/Transform in attributes.py::Attribute.
- * This is not an original Python utility. Static/unknown payloads are not inferred.
- * @internal Not exported from the public package entry point.
+ * JS adapter for the Rhino geometry copy/Transform in GH Attribute.transform;
+ * static or unknown payloads are not inferred.
+ * @internal
  * @param {import('../../types/index.js').AttributeValueData} record
- * @param {THREE.Matrix4} transform Positive rigid placement in model units
+ * @param {THREE.Matrix4} matrix Positive rigid placement in model units
  * @returns {import('../../types/index.js').AttributeValueData}
+ * @throws {ModelError} The value type, payload or matrix is outside the supported contract
  */
-export function transformAttributeValue(record, transform) {
-  if (
-    !record ||
-    record.valid !== true ||
-    !['Point', 'Line', 'Plane', 'Mesh'].includes(record.type)
-  ) {
+export function transformAttributeValue(record, matrix) {
+  if (!record || record.valid !== true || !TRANSFORMABLE_TYPES.includes(record.type)) {
     throw new ModelError(
       `Unsupported transformable attribute value: ${record?.type ?? 'untyped/invalid'}`
     );
   }
-  assertPositiveRigidTransform(transform, 'Attribute geometry');
-  if (
-    record.type !== 'Point' &&
-    (!record.value || typeof record.value !== 'object' || Array.isArray(record.value))
-  )
-    throw new ModelError(`Invalid attribute ${record.type} payload`, 'invalid_attribute_value');
+  assertPositiveRigidTransform(matrix, 'Attribute geometry');
+  const { type, value } = record;
+  if (type !== 'Point' && (!value || typeof value !== 'object' || Array.isArray(value)))
+    throw new ModelError(`Invalid attribute ${type} payload`, 'invalid_attribute_value');
   const result = globalThis.structuredClone(record);
-  const point = (values) => {
+  const point = (coordinates) => {
     if (
-      !Array.isArray(values) ||
-      values.length !== 3 ||
-      ![0, 1, 2].every((i) => Number.isFinite(values[i]))
+      !Array.isArray(coordinates) ||
+      coordinates.length !== 3 ||
+      ![0, 1, 2].every((i) => Number.isFinite(coordinates[i]))
     ) {
       throw new ModelError('Invalid attribute point coordinates');
     }
-    return new THREE.Vector3(...values).applyMatrix4(transform).toArray();
+    return new THREE.Vector3(...coordinates).applyMatrix4(matrix).toArray();
   };
-  if (record.type === 'Point') result.value = point(record.value);
-  else if (record.type === 'Line') {
-    result.value.from = point(record.value.from);
-    result.value.to = point(record.value.to);
-  } else if (record.type === 'Plane') {
-    const placed = Plane.fromData(record.value).applyMatrix4onPlane(transform).toData();
-    result.value = { ...result.value, ...placed };
-    if (!Object.hasOwn(record.value, 'zaxis')) delete result.value.zaxis;
+  if (type === 'Point') {
+    result.value = point(value);
+  } else if (type === 'Line') {
+    result.value.from = point(value.from);
+    result.value.to = point(value.to);
+  } else if (type === 'Plane') {
+    result.value = { ...result.value, ...Plane.fromData(value).transform(matrix).toData() };
+    if (!Object.hasOwn(value, 'zaxis')) delete result.value.zaxis;
   } else {
-    if (!Array.isArray(record.value?.vertices) || !Array.isArray(record.value?.faces)) {
+    if (!Array.isArray(value.vertices) || !Array.isArray(value.faces)) {
       throw new ModelError('Invalid attribute mesh data');
     }
-    result.value.vertices = record.value.vertices.map(point);
+    result.value.vertices = value.vertices.map(point);
   }
   return result;
 }

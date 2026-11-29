@@ -1,7 +1,7 @@
 /** WaspJS — GH records without JS behaviour are kept, written back and placed as mode 0. */
 import { describe, expect, it } from 'vitest';
 import { Matrix4, Vector3 } from 'three';
-import { Aggregation, Part, Rule, importAggregation } from '../index.js';
+import { Aggregation, Attribute, Part, Rule, importAggregation } from '../index.js';
 import advancedCorpus from './fixtures/gh-advanced-part-cases.json';
 import advancedReference from './fixtures/gh-advanced-part-reference.json';
 import aggregationReference from './fixtures/gh-aggregation-reference.json';
@@ -100,12 +100,13 @@ describe('kept GH records without JS behaviour', () => {
     expect(a.toData().mode).toBe(1);
     const base = a.parts.A;
     const relative = placed.transformation.clone().multiply(base.transformation.clone().invert());
-    placed.attributes.forEach((attribute, i) => {
+    const records = (part) => part.attributes.map((attribute) => attribute.toData());
+    records(placed).forEach((attribute, i) => {
       expect(pick(attribute, ['connections', 'conn_mask'])).toEqual(
-        pick(base.attributes[i], ['connections', 'conn_mask'])
+        pick(records(base)[i], ['connections', 'conn_mask'])
       );
     });
-    numeric(placed.attributes, base.transform(relative).attributes);
+    numeric(records(placed), records(base.transform(relative)));
   });
 });
 
@@ -132,7 +133,7 @@ describe('GH additional-collider records', () => {
       const expected = advancedReference.placements[spec.id.replace('mode1', 'mode0')];
       const bases = advancedReference.placements[spec.id].bases.map((d) => Part.fromData(clone(d)));
       const smart = clone(smartReference.part_paths.source.find((a) => a.name === 'typed_point'));
-      bases[1].attributes = [smart];
+      bases[1].attributes = [Attribute.fromData(smart)];
       const a = new Aggregation('mode-1', bases, [new Rule('A', 0, 'B', 0)], 42, spec.mode);
       a.collisionCheck = spec.coll_check;
       a.placeFirstPart('A');
@@ -146,7 +147,7 @@ describe('GH additional-collider records', () => {
       expect(placed !== null).toBe(expected.random_placed);
       if (!placed) return;
       const transform = candidates[0].transform;
-      const attribute = placed.attributes[0];
+      const attribute = placed.attributes[0].toData();
       expect(attribute.connections).toEqual(smart.connections);
       expect(attribute.conn_mask).toEqual(smart.conn_mask);
       const point = new Vector3(...smart.values[0].value).applyMatrix4(transform);

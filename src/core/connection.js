@@ -1,28 +1,26 @@
-/**
- * WaspJS — Connection class and rule-table assignment.
- * Upstream module: src/wasp/core/connection.py
- */
+/** WaspJS — Connection frames and rule-table assignment. GH counterpart: core/connection.py. */
 import { Plane } from './plane.js';
+import { integerFromData, readNested, splitRecord } from './transport/records.js';
 
-/**
- * Connects a part via a plane and type descriptor.
- */
+/** Wire keys read by Connection.fromData; other keys are kept in `_extraData`. @internal */
+export const KNOWN_KEYS = new Set(['plane', 'type', 'part', 'id']);
+
+/** Connects a part via a plane and type descriptor. */
 export class Connection {
   /**
+   * Copy the frame and derive the flipped mating frame.
    * @param {Plane} plane
    * @param {string} type
-   * @param {string} part
-   * @param {number} id
+   * @param {string} part Owning Part name
+   * @param {number|null} id
    */
   constructor(plane, type, part, id) {
-    this.plane = plane.clone();
-    const tempPlane = this.plane.clone();
-    // Preserve X and reverse Y/Z, matching GH's Plane(origin, X, -Y).
-    this.flipPlane = new Plane(
-      tempPlane.origin,
-      tempPlane.xAxis,
-      tempPlane.zAxis.clone().multiplyScalar(-1)
-    );
+    this.plane = plane.copy();
+    // Preserve X and reverse Y/Z, matching GH's Plane(origin, X, -Y). Every Plane
+    // construction re-orthonormalizes the frame, so the number of copies is part of
+    // the numeric contract: keep it unchanged to keep saved frames bit-identical.
+    const source = this.plane.copy();
+    this.flipPlane = new Plane(source.origin, source.xAxis, source.zAxis.clone().negate());
 
     this.type = type;
     this.part = part;
@@ -30,16 +28,23 @@ export class Connection {
 
     this.rulesTable = [];
     this.activeRules = [];
+    /** @internal Unknown record keys, written back unchanged. */
+    this._extraData = {};
   }
 
   /**
-   * Read a connection frame and parse its ID as an integer.
+   * Read a connection frame. A null ID is kept; Part assigns sequential IDs anyway.
    * @param {import('../types/index.js').ConnectionData} data
    * @returns {Connection}
+   * @throws {import('../contracts/results.js').ModelError} The record, its plane or its ID is malformed
    */
   static fromData(data) {
-    let cPln = Plane.fromData(data['plane']);
-    return new Connection(cPln, data['type'], data['part'], parseInt(data['id']));
+    const { known, extra } = splitRecord(data, KNOWN_KEYS, 'Connection');
+    const plane = readNested('plane', () => Plane.fromData(known.plane));
+    const id = known.id == null ? null : integerFromData(known.id, 'id');
+    const connection = new Connection(plane, known.type, known.part, id);
+    connection._extraData = extra;
+    return connection;
   }
 
   /**
@@ -48,6 +53,7 @@ export class Connection {
    */
   toData() {
     return {
+      ...globalThis.structuredClone(this._extraData),
       plane: this.plane.toData(),
       type: this.type,
       part: this.part,
@@ -57,41 +63,38 @@ export class Connection {
 
   /**
    * Return a new connection with a transformed independent frame.
-   * Rule tables are reset on the result; this connection is unchanged.
-   * @param {import('three').Matrix4} trans
+   * Rule tables are empty on the result; this connection is unchanged.
+   * @param {import('three').Matrix4} matrix
    * @returns {Connection}
    */
-  transform(trans) {
-    let newPlane = this.plane.applyMatrix4onPlane(trans);
-    return new Connection(newPlane, this.type, this.part, this.id);
+  transform(matrix) {
+    return withPlane(this, this.plane.transform(matrix));
   }
 
   /**
-   * Copy both frames via construction; rule tables start empty.
+   * Copy the frame and kept record keys; rule tables start empty.
    * @returns {Connection}
    */
   copy() {
-    let plnCopy = this.plane.clone();
-    return new Connection(plnCopy, this.type, this.part, this.id);
+    return withPlane(this, this.plane.copy());
   }
 
   /**
    * Match GH Connection.generate_rules_table: retain matching rules in order.
-   * Rule.active is stored metadata here; active_rules holds usable table indices.
+   * Rule.active is stored metadata here; activeRules holds usable table indices.
    * @param {import('./rule.js').Rule[]} rules
    * @returns {void}
    */
   generateRulesTable(rules) {
-    let count = 0;
-    this.rulesTable = [];
-    this.activeRules = [];
-
-    rules.forEach((rule) => {
-      if (rule.partA === this.part && rule.connectionA === this.id) {
-        this.rulesTable.push(rule);
-        this.activeRules.push(count);
-        count += 1;
-      }
-    });
+    this.rulesTable = rules.filter(
+      (rule) => rule.partA === this.part && rule.connectionA === this.id
+    );
+    this.activeRules = this.rulesTable.map((_, index) => index);
   }
+}
+
+function withPlane(source, plane) {
+  const connection = new Connection(plane, source.type, source.part, source.id);
+  connection._extraData = globalThis.structuredClone(source._extraData);
+  return connection;
 }

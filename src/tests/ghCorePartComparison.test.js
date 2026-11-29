@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import process from 'node:process';
+import { Attribute } from '../core/attributes.js';
 import { Part } from '../core/part.js';
 import { Connection } from '../core/connection.js';
 import { Collider } from '../core/collider.js';
@@ -56,7 +57,7 @@ function observe(spec) {
       meshFromData(raw.geometry),
       connections,
       Collider.fromData(raw.collider),
-      raw.attributes,
+      raw.attributes.map(Attribute.fromData),
       raw.dim,
       raw.id
     );
@@ -67,7 +68,7 @@ function observe(spec) {
   let placed = spec.copy ? base.copy() : base;
   for (const rows of spec.transforms) placed = placed.transform(matrix(rows));
   const full = placed.toData();
-  const light = placed.toData(false, false);
+  const light = placed.toData(false);
   const beforeFull = clone(full);
   const beforeLight = clone(light);
   return {

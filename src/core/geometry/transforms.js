@@ -1,42 +1,32 @@
-/** WaspJS — Frame mapping and positive-rigid guards; JS Rhino host adapters. */
+/** WaspJS — frame mapping and positive-rigid guards; JS adapters for Rhino Transform. */
+import * as THREE from 'three';
+
 import { ModelError } from '../../contracts/results.js';
 
-import * as THREE from 'three';
+/** Column-vector basis of a frame: columns X, Y, Z and the origin as translation. */
+function frameMatrix(plane) {
+  return new THREE.Matrix4()
+    .makeBasis(
+      plane.xAxis.clone().normalize(),
+      plane.yAxis.clone().normalize(),
+      plane.zAxis.clone().normalize()
+    )
+    .setPosition(plane.origin);
+}
 
 /**
  * Calculate a transform that orients sourcePlane to targetPlane.
- * JS host-API adapter: Rhino.Geometry.Transform.PlaneToPlane, called directly by
- * src/wasp/core/aggregation.py; no standalone function in GH-Wasp utilities.
- * Computes targetBasis * inverse(sourceBasis); rigid-frame parity is measured in
- * planeCompatibility.test.js, not general affine-transform parity.
- * @param {Plane} sourcePlane
- * @param {Plane} targetPlane
+ * JS adapter for Rhino.Geometry.Transform.PlaneToPlane, called directly by GH
+ * aggregation.py; GH-Wasp has no standalone utility for it.
+ * Computes targetBasis * inverse(sourceBasis). GH parity is measured for rigid
+ * frames, not for general affine transforms.
+ * @param {import('../plane.js').Plane} sourcePlane
+ * @param {import('../plane.js').Plane} targetPlane
  * @returns {THREE.Matrix4}
  */
 export function planeToPlane(sourcePlane, targetPlane) {
-  const sourceMatrix = new THREE.Matrix4();
-  sourceMatrix.makeBasis(
-    sourcePlane.xAxis.clone().normalize(),
-    sourcePlane.yAxis.clone().normalize(),
-    sourcePlane.zAxis.clone().normalize()
-  );
-  sourceMatrix.setPosition(sourcePlane.origin.clone());
-
-  const targetMatrix = new THREE.Matrix4();
-  targetMatrix.makeBasis(
-    targetPlane.xAxis.clone().normalize(),
-    targetPlane.yAxis.clone().normalize(),
-    targetPlane.zAxis.clone().normalize()
-  );
-  targetMatrix.setPosition(targetPlane.origin.clone());
-
-  const transformMatrix = new THREE.Matrix4();
-  transformMatrix.copy(targetMatrix).multiply(sourceMatrix.invert());
-
-  return transformMatrix;
+  return frameMatrix(targetPlane).multiply(frameMatrix(sourcePlane).invert());
 }
-
-// ==================== Internal JS host-API adapters ====================
 
 /**
  * Map geometry already in a reusable base's pose to a saved cumulative pose.
@@ -47,34 +37,44 @@ export function planeToPlane(sourcePlane, targetPlane) {
  * @param {THREE.Matrix4} transform Saved instance transformation
  * @param {THREE.Matrix4} baseTransform Reusable definition's cumulative transformation
  * @returns {THREE.Matrix4} transform * inverse(baseTransform), with independent storage
- * @throws {ModelError} A matrix is nonfinite or the base has no finite inverse
+ * @throws {ModelError} A matrix is non-finite or the base has no finite inverse
  */
 export function relativeTransform(transform, baseTransform) {
-  const finite = (matrix) => matrix?.isMatrix4 && matrix.elements.every(Number.isFinite);
-  if (!finite(transform) || !finite(baseTransform))
+  const isFiniteMatrix = (matrix) => matrix?.isMatrix4 && matrix.elements.every(Number.isFinite);
+  if (!isFiniteMatrix(transform) || !isFiniteMatrix(baseTransform))
     throw new ModelError('Reconstruction requires finite Part transforms', 'invalid_transform');
   const determinant = baseTransform.determinant();
   if (!Number.isFinite(determinant) || determinant === 0)
     throw new ModelError('Base Part transform must be invertible', 'invalid_transform');
   const result = transform.clone().multiply(baseTransform.clone().invert());
-  if (!finite(result))
+  if (!isFiniteMatrix(result))
     throw new ModelError('Relative Part transform must be finite', 'invalid_transform');
   return result;
 }
 
-/** Validate the shared positive-rigid geometry boundary. JS host adapter. @internal */
+/**
+ * Check the shared positive-rigid geometry boundary: finite, unit-length basis
+ * columns, determinant +1 and an affine bottom row.
+ * @internal
+ * @param {THREE.Matrix4} transform
+ * @param {string} [label='Geometry'] Subject named in the error message
+ * @returns {void}
+ * @throws {ModelError} The matrix is not a positive rigid transform
+ */
 export function assertPositiveRigidTransform(transform, label = 'Geometry') {
-  const e = transform?.elements;
+  const elements = transform?.elements;
   if (
-    !e ||
-    e.length !== 16 ||
-    !e.every(Number.isFinite) ||
+    !elements ||
+    elements.length !== 16 ||
+    !elements.every(Number.isFinite) ||
     Math.abs(transform.determinant() - 1) > 1e-5 ||
-    [0, 4, 8].some((i) => Math.abs(e[i] ** 2 + e[i + 1] ** 2 + e[i + 2] ** 2 - 1) > 1e-5) ||
-    [e[3], e[7], e[11], e[15] - 1].some((v) => Math.abs(v) > 1e-5)
+    [0, 4, 8].some(
+      (i) => Math.abs(elements[i] ** 2 + elements[i + 1] ** 2 + elements[i + 2] ** 2 - 1) > 1e-5
+    ) ||
+    [elements[3], elements[7], elements[11], elements[15] - 1].some(
+      (value) => Math.abs(value) > 1e-5
+    )
   ) {
     throw new ModelError(`${label} currently supports positive rigid transforms only`);
   }
 }
-
-/** @typedef {import('../plane.js').Plane} Plane */

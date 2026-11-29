@@ -1,0 +1,79 @@
+/** WaspJS — shared wire-record helpers for model fromData readers. */
+import { ModelError } from '../../contracts/results.js';
+
+/**
+ * Check that a value is a plain record object (not null or an array).
+ * @internal
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+export function isRecord(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * Split a wire record into the keys its class reads and an independent copy of
+ * the rest, which the class keeps as `_extraData` for a lossless round trip.
+ * `known` holds references into `data`; only `extra` is copied.
+ * @internal
+ * @param {unknown} data Wire record
+ * @param {ReadonlySet<string>} knownKeys The class's KNOWN_KEYS
+ * @param {string} [label='record'] Record name for the error message
+ * @returns {{ known: Record<string, any>, extra: Record<string, unknown> }}
+ * @throws {ModelError} `data` is not a record object
+ */
+export function splitRecord(data, knownKeys, label = 'record') {
+  if (!isRecord(data)) throw new ModelError(`Expected a ${label} record`, 'invalid_record');
+  const known = {};
+  const extra = {};
+  let hasExtra = false;
+  for (const [key, value] of Object.entries(data)) {
+    if (knownKeys.has(key)) {
+      known[key] = value;
+    } else {
+      extra[key] = value;
+      hasExtra = true;
+    }
+  }
+  return { known, extra: hasExtra ? globalThis.structuredClone(extra) : extra };
+}
+
+/**
+ * Run a nested reader and prefix the path of a ModelError it throws, so errors
+ * name the location inside the outer record (`connections[2].plane.xaxis`).
+ * @internal
+ * @template T
+ * @param {string} path Location of the nested record in the outer record
+ * @param {() => T} read
+ * @returns {T}
+ * @throws {ModelError} Rethrown from `read` with the prefixed path
+ */
+export function readNested(path, read) {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof ModelError) {
+      const separator = !error.path || error.path.startsWith('[') ? '' : '.';
+      error.path = `${path}${separator}${error.path}`;
+    }
+    throw error;
+  }
+}
+
+/**
+ * Read a serialized integer: a safe integer or a whole integer string token.
+ * Unlike a bare parseInt, partial tokens such as "1.5" or "2a" are rejected.
+ * @internal
+ * @param {unknown} value
+ * @param {string} path Field location for the error
+ * @param {string} [code='invalid_connection_id']
+ * @returns {number}
+ * @throws {ModelError} The value is not an integer
+ */
+export function integerFromData(value, path, code = 'invalid_connection_id') {
+  const integer =
+    typeof value === 'string' && /^[+-]?\d+$/.test(value) ? parseInt(value, 10) : value;
+  if (!Number.isSafeInteger(integer))
+    throw new ModelError(`Expected an integer ${path}`, code, path);
+  return integer;
+}

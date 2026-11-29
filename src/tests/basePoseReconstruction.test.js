@@ -1,7 +1,7 @@
 /** WaspJS — transformed reusable-base persistence regressions; JS evidence only. */
 import { describe, expect, it } from 'vitest';
 import { Matrix4 } from 'three';
-import { Aggregation, Collider, Part, Rule, importAggregation } from '../index.js';
+import { Aggregation, Attribute, Collider, Part, Rule, importAggregation } from '../index.js';
 import { isExpectedError } from '../contracts/results.js';
 import corpus from './fixtures/gh-rules-cases.json';
 const clone = (value) => globalThis.structuredClone(value);
@@ -29,8 +29,14 @@ function bases(pose, advanced = false) {
         transformable: true,
         values: [{ type: 'Point', valid: true, value: [0, 0, 0], vendor: 'keep' }],
       },
-      { vendor: { keep: ['static'] } },
-    ];
+      {
+        class_type: 'Attribute',
+        name: 'static',
+        transformable: false,
+        values: [],
+        vendor: { keep: ['static'] },
+      },
+    ].map(Attribute.fromData);
     // A kept AdvancedPart record: its additional collider follows each placement.
     const part = advanced
       ? Part.fromData({
@@ -107,7 +113,6 @@ describe('reusable base reference poses', () => {
     const placed = base.transform(new Matrix4().makeTranslation(-2, 4, 1));
     const raw = placed.toData(false, false),
       beforeBase = base.toData();
-    delete raw.attributes;
     const before = clone(raw);
     const recovered = Part.fromData(raw, base);
     numeric(recovered.toData(), placed.toData());

@@ -1,8 +1,4 @@
-/**
- * WaspJS — JSDoc transport and runtime shapes.
- * These comments are editor documentation, not generated TypeScript declarations
- * or a runtime schema validator.
- */
+/** WaspJS — JSDoc shapes of wire records and runtime values; editor documentation only. */
 /**
  * Owned runtime editing value, not a wire record or runtime checkpoint. Created by
  * Aggregation.extractFragment and accepted only by a matching library installation.
@@ -20,6 +16,7 @@
  */
 
 /**
+ * Row-major matrix record: M<row><column>.
  * @typedef {Object} TransformData
  * @property {number} M00
  * @property {number} M01
@@ -50,30 +47,33 @@
  */
 
 /**
+ * Unknown keys are kept and written back unchanged.
  * @typedef {Object} ConnectionData
  * @property {PlaneData} plane
  * @property {string} type
  * @property {string} part
- * @property {number|string} id
+ * @property {number|string|null} id Integer or integer string
  */
 
 /**
+ * Unknown keys are kept and written back unchanged.
  * @typedef {Object} RuleData
  * @property {string} part1
- * @property {number} conn1
+ * @property {number|string} conn1 Integer or integer string
  * @property {string} part2
- * @property {number} conn2
- * @property {boolean|null} [active] Null/omitted legacy input defaults to true on reconstruction.
+ * @property {number|string} conn2 Integer or integer string
+ * @property {boolean|null} [active] Null or omitted reads as true
  */
 
 /**
  * Model-coordinate mesh transport, distinct from a runtime Three.js Mesh.
  * @typedef {Object} MeshData
- * @property {number[][]} vertices
- * @property {number[][]} faces Triangle or quad vertex indices.
+ * @property {number[][]} vertices XYZ coordinates
+ * @property {number[][]} faces Triangle or quad vertex indices
  */
 
 /**
+ * Unknown keys are kept and written back unchanged.
  * @typedef {Object} ColliderData
  * @property {MeshData[]} geometry Serialized model-space meshes.
  * @property {boolean} multiple Alternative variants rather than a composite obstacle.
@@ -91,8 +91,10 @@
  */
 
 /**
+ * Unknown keys are kept and written back unchanged. Compatibility limitation: a
+ * SmartAttribute record keeps its class_type, connections and conn_mask unevaluated.
  * @typedef {Object} AttributeData
- * @property {'Attribute'} class_type
+ * @property {'Attribute'|'SmartAttribute'} class_type
  * @property {string} name
  * @property {AttributeValueData[]} values
  * @property {boolean} transformable
@@ -117,15 +119,25 @@
  * @property {number|string|null} conn_to_parent
  * @property {Array<number|string>} children
  * @property {unknown} field
- * @property {Array<unknown>} [attributes] Typed attributes or opaque JSON metadata
+ * @property {AttributeData[]} [attributes] Omitted on a placed record: recovered from the base
  */
 
 /**
+ * Serialized edge. Unknown keys are kept and written back unchanged.
  * @typedef {Object} GraphEdgeData
  * @property {number|string} start
  * @property {number|string} end
  * @property {number} conn_start
  * @property {number} conn_end
+ */
+
+/**
+ * Runtime edge in Graph.graphDictionary and Graph.getEdgesAttributes.
+ * @typedef {Object} GraphEdge
+ * @property {number|string} start
+ * @property {number|string} end
+ * @property {number} connStart Connection index on the start Part
+ * @property {number} connEnd Connection index on the end Part
  */
 
 /**
@@ -194,5 +206,5 @@
  * @property {string|null} reason
  */
 
-// Module marker for JSDoc import() type references; there is no runtime export.
+// Makes this file a module for JSDoc import() types; it has no runtime export.
 export {};

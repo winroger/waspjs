@@ -344,7 +344,7 @@ export class Aggregation {
     if (customGraph !== null) {
       if (!(customGraph instanceof Graph)) throw new ModelError('Expected a Graph');
       const closed = new Set(
-        Object.values(customGraph.graphDictionary[part.id] || {}).map((edge) => edge.conn_start)
+        Object.values(customGraph.graphDictionary[part.id] || {}).map((edge) => edge.connStart)
       );
       return part.connections.flatMap((_, index) => (closed.has(index) ? [] : [index]));
     }

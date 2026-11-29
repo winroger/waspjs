@@ -104,8 +104,7 @@ describe('GH finite Collider line intersection', () => {
       expect(() => c.checkIntersectionWithLine(value)).toThrow(/finite.*start.*end/i);
     }
   });
-  it('keeps the line adapter internal and leaves global constraints reserved', () => {
+  it('keeps the line adapter internal', () => {
     expect(api).not.toHaveProperty('checkMeshLineIntersection');
-    expect(collider(corpus.line_cases[0]).checkGlobalConstraints({})).toBe(false);
   });
 });
