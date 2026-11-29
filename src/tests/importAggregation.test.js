@@ -121,7 +121,7 @@ describe('checked explicit aggregation import', () => {
     expect(importAggregation({ format: 'core', data: raw })).toMatchObject({ diagnostics: [] });
     expect(importAggregation({ format: 'core', data: raw }).value.getParts()).toEqual([]);
   });
-  it('reports native omission and unretained model metadata without modifying the source', () => {
+  it('reports native omission, keeps unknown model keys and leaves the source unchanged', () => {
     const raw = json(source(1).toData());
     raw.parts[0].vendor = { raw: [1] };
     raw.parts[0].connections[0].vendor = 'connection';
@@ -138,15 +138,33 @@ describe('checked explicit aggregation import', () => {
       result = importAggregation({ format: 'core', data: raw });
     expect(errors(result)).toEqual([]);
     expect(codes(result)).toContain('native_value_omitted');
-    expect(
-      result.diagnostics.filter((d) => d.code === 'unretained_metadata').map((d) => d.path)
-    ).toEqual(['data.parts[0].connections[0]["vendor"]', 'data.rules[0]["vendor"]']);
-    expect(result.value.toData().parts[0].vendor).toEqual({ raw: [1] });
+    expect(codes(result)).not.toContain('unretained_metadata');
+    const written = result.value.toData();
+    expect(written.parts[0].vendor).toEqual({ raw: [1] });
+    expect(written.parts[0].connections[0].vendor).toBe('connection');
+    expect(written.rules[0].vendor).toBe('rule');
     expect(result.value.getBaseParts()[0].attributes[0].values).toEqual([]);
     expect(raw).toEqual(before);
     expect(result.diagnostics.find((d) => d.code === 'native_value_omitted').path).toBe(
       'data.parts[0].attributes[0].values[0]'
     );
+  });
+  it('warns about attributes without class_type and writes the marker', () => {
+    const raw = json(source(1).toData());
+    raw.parts[0].attributes = [{ name: 'wasp.catalog', values: [], transformable: false }];
+    const result = importAggregation({ format: 'core', data: raw });
+    expect(errors(result)).toEqual([]);
+    expect(result.diagnostics.find((d) => d.code === 'missing_class_type').path).toBe(
+      'data.parts[0].attributes[0].class_type'
+    );
+    expect(result.value.toData().parts[0].attributes[0].class_type).toBe('Attribute');
+    raw.parts[0].attributes = [{ namespace: 'wasp.studio.catalog', label: 'Pipe' }];
+    const legacy = importAggregation({ format: 'core', data: raw });
+    expect(legacy.value).toBeNull();
+    expect(errors(legacy).map((d) => [d.code, d.path])).toContainEqual([
+      'invalid_attribute',
+      'data.parts[0].attributes[0]',
+    ]);
   });
   it('collects independent serialized record/reference errors before invoking the reader', () => {
     const raw = json(source().toData());

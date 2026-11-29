@@ -21,7 +21,6 @@ import {
 import {
   addFirstRandomPart,
   addRandomPart,
-  adjustPartCount,
   createRandom,
   growRandom,
 } from './aggregationGrowth.js';
@@ -262,19 +261,6 @@ export class Aggregation {
    */
   addPartToAggregation() {
     return addRandomPart(this);
-  }
-
-  /**
-   * Grow or shrink toward a target count and report each change to the viewer.
-   * A viewer is required when a change happens. Growth can stop below the target;
-   * value.count/completed/reason report progress and diagnostics explain a stop.
-   * Shrinking removes the last leaf in sequence order, preserving ancestors.
-   * @param {number} newCount Requested total number of placed Parts
-   * @param {{addEntity: function(Part): void, removeEntity: function(Part): void}} waspVisualization
-   * @returns {import('../types/index.js').WorkflowResult<import('../types/index.js').AdjustmentProgress>}
-   */
-  modifyParts(newCount, waspVisualization) {
-    return adjustPartCount(this, newCount, waspVisualization);
   }
 
   /**

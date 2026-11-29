@@ -4,85 +4,35 @@
   "id": null,
   "geometry": {
     "vertices": [
-      [
-        0,
-        0,
-        0
-      ],
-      [
-        1,
-        0,
-        0
-      ],
-      [
-        0,
-        1,
-        0
-      ]
+      [0, 0, 0],
+      [1, 0, 0],
+      [0, 1, 0]
     ],
-    "faces": [
-      [
-        0,
-        1,
-        2
-      ]
-    ]
+    "faces": [[0, 1, 2]]
   },
   "field": null,
   "connections": [
     {
       "plane": {
-        "origin": [
-          0,
-          0,
-          0
-        ],
-        "xaxis": [
-          1,
-          0,
-          0
-        ],
-        "yaxis": [
-          0,
-          1,
-          0
-        ]
+        "origin": [0, 0, 0],
+        "xaxis": [1, 0, 0],
+        "yaxis": [0, 1, 0]
       },
       "type": "default",
       "part": "A",
       "id": 0
     }
   ],
-  "active_connections": [
-    0
-  ],
+  "active_connections": [0],
   "collider": {
     "geometry": [
       {
         "vertices": [
-          [
-            0,
-            0,
-            0
-          ],
-          [
-            1,
-            0,
-            0
-          ],
-          [
-            0,
-            1,
-            0
-          ]
+          [0, 0, 0],
+          [1, 0, 0],
+          [0, 1, 0]
         ],
-        "faces": [
-          [
-            0,
-            1,
-            2
-          ]
-        ]
+        "faces": [[0, 1, 2]]
       }
     ],
     "multiple": false,

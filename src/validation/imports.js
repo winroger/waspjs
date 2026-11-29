@@ -48,7 +48,7 @@ function records(value, path, diagnostics, isOptional = false) {
   return entries.map(([key, raw]) => ({ raw, path: `${path}[${JSON.stringify(key)}]` }));
 }
 
-/** Warn about unknown keys that the Connection, Collider, Rule and mesh readers drop. */
+/** Warn about unknown keys that the value-record readers (plane, mesh) drop. */
 function warnUnretained(raw, known, path, diagnostics) {
   for (const key of Object.keys(raw)) {
     if (!known.has(key))
@@ -165,7 +165,6 @@ function connections(raw, path, diagnostics) {
         `${at}.plane`,
         diagnostics
       );
-    warnUnretained(connection, new Set(['plane', 'type', 'part', 'id']), at, diagnostics);
   });
 }
 
@@ -210,20 +209,40 @@ function colliderData(raw, path, diagnostics, isKept = false) {
     if (raw[key] !== undefined && typeof raw[key] !== 'boolean')
       issue(diagnostics, 'invalid_flag', `${path}.${key}`, 'Expected a boolean');
   }
-  warnUnretained(
-    raw,
-    new Set(['geometry', 'multiple', 'check_all', 'connections', 'valid_connections']),
-    path,
-    diagnostics
-  );
 }
 
-/** Warn about typed RhinoCommonObject attribute values, which the core omits. */
-function nativeOmissions(attributes, path, diagnostics) {
+/**
+ * Reject attribute entries that are not Attribute records; warn about attributes
+ * without class_type (written back as "Attribute") and typed RhinoCommonObject
+ * values, which the core omits.
+ */
+function attributeNotes(attributes, path, diagnostics) {
   if (!Array.isArray(attributes)) return;
   attributes.forEach((attribute, attributeIndex) => {
     if (
-      ['Attribute', 'SmartAttribute'].includes(attribute?.class_type) &&
+      !isRecord(attribute) ||
+      typeof attribute.name !== 'string' ||
+      !Array.isArray(attribute.values) ||
+      typeof attribute.transformable !== 'boolean'
+    ) {
+      issue(
+        diagnostics,
+        'invalid_attribute',
+        `${path}[${attributeIndex}]`,
+        'Expected an Attribute record with name, values and transformable'
+      );
+      return;
+    }
+    if (attribute.class_type === undefined)
+      issue(
+        diagnostics,
+        'missing_class_type',
+        `${path}[${attributeIndex}].class_type`,
+        'Attribute record has no class_type; it is read and written back as "Attribute"',
+        'warning'
+      );
+    if (
+      [undefined, 'Attribute', 'SmartAttribute'].includes(attribute?.class_type) &&
       Array.isArray(attribute.values)
     ) {
       attribute.values.forEach((value, valueIndex) => {
@@ -293,7 +312,7 @@ function partData(raw, path, diagnostics, bases = null) {
   }
   if (!Number.isFinite(parseFloat(raw.dim)))
     issue(diagnostics, 'invalid_extent', `${path}.dim`, 'Expected a finite serialized dimension');
-  nativeOmissions(raw.attributes, `${path}.attributes`, diagnostics);
+  attributeNotes(raw.attributes, `${path}.attributes`, diagnostics);
 }
 
 /**
@@ -365,7 +384,6 @@ export function validateAggregationImport(options) {
             ? 'data.parts'
             : `${path}.${ruleKeys[diagnostic.path] ?? diagnostic.path}`,
       });
-    warnUnretained(raw, new Set(['part1', 'conn1', 'part2', 'conn2', 'active']), path, diagnostics);
   }
   for (const { raw, path } of records(
     data.aggregated_parts,

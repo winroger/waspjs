@@ -34,6 +34,9 @@ export const KNOWN_KEYS = new Set([
   'attributes',
 ]);
 
+/** Record classes Part.fromData accepts; AdvancedPart is kept as data only. */
+const PART_CLASSES = ['Part', 'AdvancedPart'];
+
 /** Represents a single placeable part with geometry, connections, collider and attributes. */
 export class Part {
   /**
@@ -107,11 +110,17 @@ export class Part {
    * @param {import('../types/index.js').PartData} data
    * @param {Part|null} [basePart=null] Required when geometry or collider is omitted
    * @returns {Part}
-   * @throws {ModelError} A field is malformed, or geometry or collider is omitted
-   *   without a base that provides it
+   * @throws {ModelError} class_type is not Part or AdvancedPart, a field is malformed,
+   *   or geometry or collider is omitted without a base that provides it
    */
   static fromData(data, basePart = null) {
     const { known, extra } = splitRecord(data, KNOWN_KEYS, 'Part');
+    if (!PART_CLASSES.includes(extra.class_type))
+      throw new ModelError(
+        `Unsupported part class: ${extra.class_type}`,
+        'unsupported_part',
+        'class_type'
+      );
     const transformation = known.transform
       ? readNested('transform', () => transformFromData(known.transform))
       : new THREE.Matrix4();

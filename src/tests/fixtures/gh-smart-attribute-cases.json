@@ -2,76 +2,24 @@
   "description": "Input for actual pinned GH execution; no field/constraint/DisCo paths",
   "transforms": [
     [
-      [
-        0,
-        -1,
-        0,
-        10
-      ],
-      [
-        1,
-        0,
-        0,
-        20
-      ],
-      [
-        0,
-        0,
-        1,
-        30
-      ],
-      [
-        0,
-        0,
-        0,
-        1
-      ]
+      [0, -1, 0, 10],
+      [1, 0, 0, 20],
+      [0, 0, 1, 30],
+      [0, 0, 0, 1]
     ],
     [
-      [
-        1,
-        0,
-        0,
-        -4
-      ],
-      [
-        0,
-        0,
-        -1,
-        2
-      ],
-      [
-        0,
-        1,
-        0,
-        5
-      ],
-      [
-        0,
-        0,
-        0,
-        1
-      ]
+      [1, 0, 0, -4],
+      [0, 0, -1, 2],
+      [0, 1, 0, 5],
+      [0, 0, 0, 1]
     ]
   ],
   "connections": [
     {
       "plane": {
-        "origin": [
-          0,
-          0,
-          0
-        ],
-        "xaxis": [
-          1,
-          0,
-          0
-        ],
-        "yaxis": [
-          0,
-          1,
-          0
-        ]
+        "origin": [0, 0, 0],
+        "xaxis": [1, 0, 0],
+        "yaxis": [0, 1, 0]
       },
       "type": "x",
       "part": "A",
@@ -79,21 +27,9 @@
     },
     {
       "plane": {
-        "origin": [
-          4,
-          0,
-          0
-        ],
-        "xaxis": [
-          1,
-          0,
-          0
-        ],
-        "yaxis": [
-          0,
-          1,
-          0
-        ]
+        "origin": [4, 0, 0],
+        "xaxis": [1, 0, 0],
+        "yaxis": [0, 1, 0]
       },
       "type": "x",
       "part": "A",
@@ -101,21 +37,9 @@
     },
     {
       "plane": {
-        "origin": [
-          0,
-          4,
-          0
-        ],
-        "xaxis": [
-          1,
-          0,
-          0
-        ],
-        "yaxis": [
-          0,
-          1,
-          0
-        ]
+        "origin": [0, 4, 0],
+        "xaxis": [1, 0, 0],
+        "yaxis": [0, 1, 0]
       },
       "type": "x",
       "part": "A",
@@ -137,21 +61,9 @@
       "connections": [
         {
           "plane": {
-            "origin": [
-              0,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -159,21 +71,9 @@
         },
         {
           "plane": {
-            "origin": [
-              4,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [4, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -181,32 +81,16 @@
         },
         {
           "plane": {
-            "origin": [
-              0,
-              4,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 4, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
           "id": 2
         }
       ],
-      "conn_mask": [
-        1,
-        0,
-        0
-      ]
+      "conn_mask": [1, 0, 0]
     },
     {
       "class_type": "SmartAttribute",
@@ -222,21 +106,9 @@
       "connections": [
         {
           "plane": {
-            "origin": [
-              0,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -244,21 +116,9 @@
         },
         {
           "plane": {
-            "origin": [
-              4,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [4, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -266,32 +126,16 @@
         },
         {
           "plane": {
-            "origin": [
-              0,
-              4,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 4, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
           "id": 2
         }
       ],
-      "conn_mask": [
-        -1,
-        0,
-        0
-      ]
+      "conn_mask": [-1, 0, 0]
     },
     {
       "class_type": "SmartAttribute",
@@ -307,21 +151,9 @@
       "connections": [
         {
           "plane": {
-            "origin": [
-              0,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -329,21 +161,9 @@
         },
         {
           "plane": {
-            "origin": [
-              4,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [4, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -351,32 +171,16 @@
         },
         {
           "plane": {
-            "origin": [
-              0,
-              4,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 4, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
           "id": 2
         }
       ],
-      "conn_mask": [
-        0,
-        1,
-        0
-      ]
+      "conn_mask": [0, 1, 0]
     },
     {
       "class_type": "SmartAttribute",
@@ -392,21 +196,9 @@
       "connections": [
         {
           "plane": {
-            "origin": [
-              0,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -414,21 +206,9 @@
         },
         {
           "plane": {
-            "origin": [
-              4,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [4, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -436,32 +216,16 @@
         },
         {
           "plane": {
-            "origin": [
-              0,
-              4,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 4, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
           "id": 2
         }
       ],
-      "conn_mask": [
-        1,
-        -1,
-        0
-      ]
+      "conn_mask": [1, -1, 0]
     },
     {
       "class_type": "SmartAttribute",
@@ -477,21 +241,9 @@
       "connections": [
         {
           "plane": {
-            "origin": [
-              0,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -499,21 +251,9 @@
         },
         {
           "plane": {
-            "origin": [
-              4,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [4, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -521,32 +261,16 @@
         },
         {
           "plane": {
-            "origin": [
-              0,
-              4,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 4, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
           "id": 2
         }
       ],
-      "conn_mask": [
-        1,
-        1,
-        1
-      ]
+      "conn_mask": [1, 1, 1]
     },
     {
       "class_type": "SmartAttribute",
@@ -562,21 +286,9 @@
       "connections": [
         {
           "plane": {
-            "origin": [
-              0,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -584,21 +296,9 @@
         },
         {
           "plane": {
-            "origin": [
-              4,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [4, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -606,32 +306,16 @@
         },
         {
           "plane": {
-            "origin": [
-              0,
-              4,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 4, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
           "id": 2
         }
       ],
-      "conn_mask": [
-        -1,
-        -1,
-        -1
-      ]
+      "conn_mask": [-1, -1, -1]
     },
     {
       "class_type": "SmartAttribute",
@@ -647,21 +331,9 @@
       "connections": [
         {
           "plane": {
-            "origin": [
-              0,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -669,21 +341,9 @@
         },
         {
           "plane": {
-            "origin": [
-              4,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [4, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -691,32 +351,16 @@
         },
         {
           "plane": {
-            "origin": [
-              0,
-              4,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 4, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
           "id": 2
         }
       ],
-      "conn_mask": [
-        0,
-        0,
-        0
-      ]
+      "conn_mask": [0, 0, 0]
     },
     {
       "class_type": "SmartAttribute",
@@ -732,21 +376,9 @@
       "connections": [
         {
           "plane": {
-            "origin": [
-              0,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -754,21 +386,9 @@
         },
         {
           "plane": {
-            "origin": [
-              4,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [4, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -776,21 +396,9 @@
         },
         {
           "plane": {
-            "origin": [
-              0,
-              4,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 4, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -813,21 +421,9 @@
       "connections": [
         {
           "plane": {
-            "origin": [
-              0,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -835,21 +431,9 @@
         },
         {
           "plane": {
-            "origin": [
-              4,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [4, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -857,30 +441,16 @@
         },
         {
           "plane": {
-            "origin": [
-              0,
-              4,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 4, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
           "id": 2
         }
       ],
-      "conn_mask": [
-        1
-      ]
+      "conn_mask": [1]
     },
     {
       "class_type": "SmartAttribute",
@@ -917,42 +487,21 @@
         },
         {
           "type": "Color",
-          "value": [
-            128,
-            10,
-            20,
-            30
-          ],
+          "value": [128, 10, 20, 30],
           "valid": true
         },
         {
           "type": "Unknown",
-          "value": [
-            1,
-            "opaque",
-            null
-          ],
+          "value": [1, "opaque", null],
           "valid": true
         }
       ],
       "connections": [
         {
           "plane": {
-            "origin": [
-              0,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -960,21 +509,9 @@
         },
         {
           "plane": {
-            "origin": [
-              4,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [4, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -982,32 +519,16 @@
         },
         {
           "plane": {
-            "origin": [
-              0,
-              4,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 4, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
           "id": 2
         }
       ],
-      "conn_mask": [
-        0,
-        0,
-        0
-      ]
+      "conn_mask": [0, 0, 0]
     },
     {
       "class_type": "SmartAttribute",
@@ -1016,32 +537,16 @@
       "values": [
         {
           "type": "Point",
-          "value": [
-            1,
-            2,
-            3
-          ],
+          "value": [1, 2, 3],
           "valid": true
         }
       ],
       "connections": [
         {
           "plane": {
-            "origin": [
-              0,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -1049,21 +554,9 @@
         },
         {
           "plane": {
-            "origin": [
-              4,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [4, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -1071,32 +564,16 @@
         },
         {
           "plane": {
-            "origin": [
-              0,
-              4,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 4, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
           "id": 2
         }
       ],
-      "conn_mask": [
-        0,
-        0,
-        0
-      ]
+      "conn_mask": [0, 0, 0]
     },
     {
       "class_type": "SmartAttribute",
@@ -1106,16 +583,8 @@
         {
           "type": "Line",
           "value": {
-            "from": [
-              1,
-              2,
-              3
-            ],
-            "to": [
-              4,
-              5,
-              6
-            ]
+            "from": [1, 2, 3],
+            "to": [4, 5, 6]
           },
           "valid": true
         }
@@ -1123,21 +592,9 @@
       "connections": [
         {
           "plane": {
-            "origin": [
-              0,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -1145,21 +602,9 @@
         },
         {
           "plane": {
-            "origin": [
-              4,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [4, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -1167,32 +612,16 @@
         },
         {
           "plane": {
-            "origin": [
-              0,
-              4,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 4, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
           "id": 2
         }
       ],
-      "conn_mask": [
-        0,
-        0,
-        0
-      ]
+      "conn_mask": [0, 0, 0]
     },
     {
       "class_type": "SmartAttribute",
@@ -1202,21 +631,9 @@
         {
           "type": "Plane",
           "value": {
-            "origin": [
-              2,
-              3,
-              4
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [2, 3, 4],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "valid": true
         }
@@ -1224,21 +641,9 @@
       "connections": [
         {
           "plane": {
-            "origin": [
-              0,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -1246,21 +651,9 @@
         },
         {
           "plane": {
-            "origin": [
-              4,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [4, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -1268,32 +661,16 @@
         },
         {
           "plane": {
-            "origin": [
-              0,
-              4,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 4, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
           "id": 2
         }
       ],
-      "conn_mask": [
-        0,
-        0,
-        0
-      ]
+      "conn_mask": [0, 0, 0]
     },
     {
       "class_type": "SmartAttribute",
@@ -1304,29 +681,11 @@
           "type": "Mesh",
           "value": {
             "vertices": [
-              [
-                0,
-                0,
-                0
-              ],
-              [
-                1,
-                0,
-                0
-              ],
-              [
-                0,
-                1,
-                0
-              ]
+              [0, 0, 0],
+              [1, 0, 0],
+              [0, 1, 0]
             ],
-            "faces": [
-              [
-                0,
-                1,
-                2
-              ]
-            ]
+            "faces": [[0, 1, 2]]
           },
           "valid": true
         }
@@ -1334,21 +693,9 @@
       "connections": [
         {
           "plane": {
-            "origin": [
-              0,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -1356,21 +703,9 @@
         },
         {
           "plane": {
-            "origin": [
-              4,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [4, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -1378,32 +713,16 @@
         },
         {
           "plane": {
-            "origin": [
-              0,
-              4,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 4, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
           "id": 2
         }
       ],
-      "conn_mask": [
-        0,
-        0,
-        0
-      ]
+      "conn_mask": [0, 0, 0]
     },
     {
       "class_type": "SmartAttribute",
@@ -1412,47 +731,23 @@
       "values": [
         {
           "type": "Point",
-          "value": [
-            1,
-            2,
-            3
-          ],
+          "value": [1, 2, 3],
           "valid": true
         },
         {
           "type": "Line",
           "value": {
-            "from": [
-              1,
-              2,
-              3
-            ],
-            "to": [
-              4,
-              5,
-              6
-            ]
+            "from": [1, 2, 3],
+            "to": [4, 5, 6]
           },
           "valid": true
         },
         {
           "type": "Plane",
           "value": {
-            "origin": [
-              2,
-              3,
-              4
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [2, 3, 4],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "valid": true
         },
@@ -1460,29 +755,11 @@
           "type": "Mesh",
           "value": {
             "vertices": [
-              [
-                0,
-                0,
-                0
-              ],
-              [
-                1,
-                0,
-                0
-              ],
-              [
-                0,
-                1,
-                0
-              ]
+              [0, 0, 0],
+              [1, 0, 0],
+              [0, 1, 0]
             ],
-            "faces": [
-              [
-                0,
-                1,
-                2
-              ]
-            ]
+            "faces": [[0, 1, 2]]
           },
           "valid": true
         }
@@ -1490,21 +767,9 @@
       "connections": [
         {
           "plane": {
-            "origin": [
-              0,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -1512,21 +777,9 @@
         },
         {
           "plane": {
-            "origin": [
-              4,
-              0,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [4, 0, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
@@ -1534,173 +787,54 @@
         },
         {
           "plane": {
-            "origin": [
-              0,
-              4,
-              0
-            ],
-            "xaxis": [
-              1,
-              0,
-              0
-            ],
-            "yaxis": [
-              0,
-              1,
-              0
-            ]
+            "origin": [0, 4, 0],
+            "xaxis": [1, 0, 0],
+            "yaxis": [0, 1, 0]
           },
           "type": "x",
           "part": "A",
           "id": 2
         }
       ],
-      "conn_mask": [
-        0,
-        0,
-        0
-      ]
+      "conn_mask": [0, 0, 0]
     }
   ],
   "meshes": {
     "square": {
       "vertices": [
-        [
-          -1,
-          -1,
-          0
-        ],
-        [
-          1,
-          -1,
-          0
-        ],
-        [
-          1,
-          1,
-          0
-        ],
-        [
-          -1,
-          1,
-          0
-        ]
+        [-1, -1, 0],
+        [1, -1, 0],
+        [1, 1, 0],
+        [-1, 1, 0]
       ],
-      "faces": [
-        [
-          0,
-          1,
-          2,
-          3
-        ]
-      ]
+      "faces": [[0, 1, 2, 3]]
     },
     "triangle": {
       "vertices": [
-        [
-          0,
-          0,
-          0
-        ],
-        [
-          1,
-          0,
-          0
-        ],
-        [
-          0,
-          1,
-          0
-        ]
+        [0, 0, 0],
+        [1, 0, 0],
+        [0, 1, 0]
       ],
-      "faces": [
-        [
-          0,
-          1,
-          2
-        ]
-      ]
+      "faces": [[0, 1, 2]]
     },
     "box": {
       "vertices": [
-        [
-          -1,
-          -1,
-          -1
-        ],
-        [
-          1,
-          -1,
-          -1
-        ],
-        [
-          1,
-          1,
-          -1
-        ],
-        [
-          -1,
-          1,
-          -1
-        ],
-        [
-          -1,
-          -1,
-          1
-        ],
-        [
-          1,
-          -1,
-          1
-        ],
-        [
-          1,
-          1,
-          1
-        ],
-        [
-          -1,
-          1,
-          1
-        ]
+        [-1, -1, -1],
+        [1, -1, -1],
+        [1, 1, -1],
+        [-1, 1, -1],
+        [-1, -1, 1],
+        [1, -1, 1],
+        [1, 1, 1],
+        [-1, 1, 1]
       ],
       "faces": [
-        [
-          0,
-          3,
-          2,
-          1
-        ],
-        [
-          4,
-          5,
-          6,
-          7
-        ],
-        [
-          0,
-          1,
-          5,
-          4
-        ],
-        [
-          1,
-          2,
-          6,
-          5
-        ],
-        [
-          2,
-          3,
-          7,
-          6
-        ],
-        [
-          3,
-          0,
-          4,
-          7
-        ]
+        [0, 3, 2, 1],
+        [4, 5, 6, 7],
+        [0, 1, 5, 4],
+        [1, 2, 6, 5],
+        [2, 3, 7, 6],
+        [3, 0, 4, 7]
       ]
     },
     "empty": {
@@ -1718,11 +852,7 @@
       "blockers": [
         {
           "mesh": "square",
-          "offset": [
-            0,
-            0,
-            0
-          ]
+          "offset": [0, 0, 0]
         }
       ]
     },
@@ -1731,11 +861,7 @@
       "blockers": [
         {
           "mesh": "square",
-          "offset": [
-            4,
-            0,
-            0
-          ]
+          "offset": [4, 0, 0]
         }
       ]
     },
@@ -1744,19 +870,11 @@
       "blockers": [
         {
           "mesh": "square",
-          "offset": [
-            0,
-            0,
-            0
-          ]
+          "offset": [0, 0, 0]
         },
         {
           "mesh": "square",
-          "offset": [
-            0,
-            4,
-            0
-          ]
+          "offset": [0, 4, 0]
         }
       ]
     },
@@ -1765,27 +883,15 @@
       "blockers": [
         {
           "mesh": "square",
-          "offset": [
-            0,
-            0,
-            0
-          ]
+          "offset": [0, 0, 0]
         },
         {
           "mesh": "square",
-          "offset": [
-            4,
-            0,
-            0
-          ]
+          "offset": [4, 0, 0]
         },
         {
           "mesh": "square",
-          "offset": [
-            0,
-            4,
-            0
-          ]
+          "offset": [0, 4, 0]
         }
       ]
     },
@@ -1794,19 +900,11 @@
       "blockers": [
         {
           "mesh": "square",
-          "offset": [
-            0,
-            0,
-            0
-          ]
+          "offset": [0, 0, 0]
         },
         {
           "mesh": "square",
-          "offset": [
-            0,
-            0,
-            0
-          ]
+          "offset": [0, 0, 0]
         }
       ]
     },
@@ -1815,11 +913,7 @@
       "blockers": [
         {
           "mesh": "box",
-          "offset": [
-            0,
-            0,
-            0
-          ]
+          "offset": [0, 0, 0]
         }
       ]
     },
@@ -1828,11 +922,7 @@
       "blockers": [
         {
           "mesh": "triangle",
-          "offset": [
-            0,
-            0,
-            0
-          ]
+          "offset": [0, 0, 0]
         }
       ]
     },
@@ -1841,11 +931,7 @@
       "blockers": [
         {
           "mesh": "triangle",
-          "offset": [
-            0.2,
-            0.2,
-            0
-          ]
+          "offset": [0.2, 0.2, 0]
         }
       ]
     },
@@ -1854,11 +940,7 @@
       "blockers": [
         {
           "mesh": "empty",
-          "offset": [
-            0,
-            0,
-            0
-          ]
+          "offset": [0, 0, 0]
         }
       ]
     },
@@ -1867,11 +949,7 @@
       "blockers": [
         {
           "mesh": "square",
-          "offset": [
-            0,
-            0,
-            0
-          ],
+          "offset": [0, 0, 0],
           "same_id": true
         }
       ]
@@ -1881,11 +959,7 @@
       "blockers": [
         {
           "mesh": "square",
-          "offset": [
-            0,
-            0,
-            0
-          ]
+          "offset": [0, 0, 0]
         }
       ],
       "connection0_z": 0.0019
@@ -1895,11 +969,7 @@
       "blockers": [
         {
           "mesh": "square",
-          "offset": [
-            0,
-            0,
-            0
-          ]
+          "offset": [0, 0, 0]
         }
       ],
       "connection0_z": 0.002
@@ -1909,11 +979,7 @@
       "blockers": [
         {
           "mesh": "square",
-          "offset": [
-            0,
-            0,
-            0
-          ]
+          "offset": [0, 0, 0]
         }
       ],
       "connection0_z": 0.0021
@@ -1933,11 +999,7 @@
       "blockers": [
         {
           "mesh": "square",
-          "offset": [
-            0,
-            0,
-            0
-          ]
+          "offset": [0, 0, 0]
         }
       ],
       "pose": 0
@@ -1947,11 +1009,7 @@
       "blockers": [
         {
           "mesh": "square",
-          "offset": [
-            0,
-            0,
-            0
-          ]
+          "offset": [0, 0, 0]
         }
       ],
       "pose": 1
@@ -1961,11 +1019,7 @@
       "blockers": [
         {
           "mesh": "square",
-          "offset": [
-            4,
-            0,
-            0
-          ]
+          "offset": [4, 0, 0]
         }
       ],
       "pose": 0
@@ -1975,11 +1029,7 @@
       "blockers": [
         {
           "mesh": "square",
-          "offset": [
-            4,
-            0,
-            0
-          ]
+          "offset": [4, 0, 0]
         }
       ],
       "pose": 1
@@ -1989,19 +1039,11 @@
       "blockers": [
         {
           "mesh": "square",
-          "offset": [
-            0,
-            0,
-            0
-          ]
+          "offset": [0, 0, 0]
         },
         {
           "mesh": "square",
-          "offset": [
-            0,
-            4,
-            0
-          ]
+          "offset": [0, 4, 0]
         }
       ],
       "pose": 0
@@ -2011,19 +1053,11 @@
       "blockers": [
         {
           "mesh": "square",
-          "offset": [
-            0,
-            0,
-            0
-          ]
+          "offset": [0, 0, 0]
         },
         {
           "mesh": "square",
-          "offset": [
-            0,
-            4,
-            0
-          ]
+          "offset": [0, 4, 0]
         }
       ],
       "pose": 1
@@ -2033,27 +1067,15 @@
       "blockers": [
         {
           "mesh": "square",
-          "offset": [
-            0,
-            0,
-            0
-          ]
+          "offset": [0, 0, 0]
         },
         {
           "mesh": "square",
-          "offset": [
-            4,
-            0,
-            0
-          ]
+          "offset": [4, 0, 0]
         },
         {
           "mesh": "square",
-          "offset": [
-            0,
-            4,
-            0
-          ]
+          "offset": [0, 4, 0]
         }
       ],
       "pose": 0
@@ -2063,27 +1085,15 @@
       "blockers": [
         {
           "mesh": "square",
-          "offset": [
-            0,
-            0,
-            0
-          ]
+          "offset": [0, 0, 0]
         },
         {
           "mesh": "square",
-          "offset": [
-            4,
-            0,
-            0
-          ]
+          "offset": [4, 0, 0]
         },
         {
           "mesh": "square",
-          "offset": [
-            0,
-            4,
-            0
-          ]
+          "offset": [0, 4, 0]
         }
       ],
       "pose": 1
@@ -2093,19 +1103,11 @@
       "blockers": [
         {
           "mesh": "square",
-          "offset": [
-            0,
-            0,
-            0
-          ]
+          "offset": [0, 0, 0]
         },
         {
           "mesh": "square",
-          "offset": [
-            0,
-            0,
-            0
-          ]
+          "offset": [0, 0, 0]
         }
       ],
       "pose": 0
@@ -2115,19 +1117,11 @@
       "blockers": [
         {
           "mesh": "square",
-          "offset": [
-            0,
-            0,
-            0
-          ]
+          "offset": [0, 0, 0]
         },
         {
           "mesh": "square",
-          "offset": [
-            0,
-            0,
-            0
-          ]
+          "offset": [0, 0, 0]
         }
       ],
       "pose": 1
@@ -2137,11 +1131,7 @@
       "blockers": [
         {
           "mesh": "box",
-          "offset": [
-            0,
-            0,
-            0
-          ]
+          "offset": [0, 0, 0]
         }
       ],
       "pose": 0
@@ -2151,11 +1141,7 @@
       "blockers": [
         {
           "mesh": "box",
-          "offset": [
-            0,
-            0,
-            0
-          ]
+          "offset": [0, 0, 0]
         }
       ],
       "pose": 1
@@ -2165,11 +1151,7 @@
       "blockers": [
         {
           "mesh": "triangle",
-          "offset": [
-            0,
-            0,
-            0
-          ]
+          "offset": [0, 0, 0]
         }
       ],
       "pose": 0
@@ -2179,11 +1161,7 @@
       "blockers": [
         {
           "mesh": "triangle",
-          "offset": [
-            0,
-            0,
-            0
-          ]
+          "offset": [0, 0, 0]
         }
       ],
       "pose": 1
@@ -2193,11 +1171,7 @@
       "blockers": [
         {
           "mesh": "triangle",
-          "offset": [
-            0.2,
-            0.2,
-            0
-          ]
+          "offset": [0.2, 0.2, 0]
         }
       ],
       "pose": 0
@@ -2207,11 +1181,7 @@
       "blockers": [
         {
           "mesh": "triangle",
-          "offset": [
-            0.2,
-            0.2,
-            0
-          ]
+          "offset": [0.2, 0.2, 0]
         }
       ],
       "pose": 1
@@ -2220,41 +1190,23 @@
   "invalid": [
     {
       "id": "unknown_mask",
-      "mask": [
-        2
-      ]
+      "mask": [2]
     },
     {
       "id": "string_mask",
-      "mask": [
-        "1"
-      ]
+      "mask": ["1"]
     },
     {
       "id": "long_zero_mask",
-      "mask": [
-        0,
-        0,
-        0,
-        0
-      ]
+      "mask": [0, 0, 0, 0]
     },
     {
       "id": "long_used_mask",
-      "mask": [
-        0,
-        0,
-        0,
-        1
-      ]
+      "mask": [0, 0, 0, 1]
     },
     {
       "id": "short_connections",
-      "mask": [
-        1,
-        1,
-        1
-      ],
+      "mask": [1, 1, 1],
       "connections": 1
     }
   ],

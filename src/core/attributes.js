@@ -47,18 +47,22 @@ export class Attribute {
   /**
    * @param {import('../types/index.js').AttributeData} data
    * @returns {Attribute}
-   * @throws {ModelError} The record is not an Attribute or SmartAttribute, or its
-   *   values or transformable flag is malformed
+   * GH-Wasp difference: a record without class_type loads as an Attribute and is
+   * written back with class_type "Attribute"; GH from_data requires the marker.
+   * @throws {ModelError} The record names another class, or its values or
+   *   transformable flag is malformed
    */
   static fromData(data) {
     const { known, extra } = splitRecord(data, KNOWN_KEYS, 'Attribute');
-    if (!ATTRIBUTE_CLASSES.includes(extra.class_type)) {
+    if (extra.class_type !== undefined && !ATTRIBUTE_CLASSES.includes(extra.class_type)) {
       throw new ModelError(
         `Unsupported attribute class: ${extra.class_type}`,
         'invalid_attributes',
         'class_type'
       );
     }
+    if (typeof known.name !== 'string')
+      throw new ModelError('Attribute requires a string name', 'invalid_attributes', 'name');
     const attribute = new Attribute(known.name, known.values, known.transformable);
     attribute._extraData = extra;
     return attribute;

@@ -177,6 +177,15 @@ describe('Part attribute integration', () => {
     raw.attributes = [];
     expect(Part.fromData(raw, source).attributes).toEqual([]);
   });
+  it('reads an attribute without class_type as Attribute and writes the marker', () => {
+    const entry = { name: 'wasp.catalog', values: [], transformable: false };
+    const part = Part.fromData({ ...clone(fixture), attributes: [entry] });
+    expect(part.attributes[0]).toBeInstanceOf(Attribute);
+    expect(part.toData().attributes[0]).toEqual({ class_type: 'Attribute', ...entry });
+    expect(() =>
+      Part.fromData({ ...clone(fixture), attributes: [{ ...entry, class_type: 'Other' }] })
+    ).toThrow(ModelError);
+  });
   it('rejects attribute entries that are not Attribute records', () => {
     for (const entry of [{ values: [], transformable: true }, null, 'label']) {
       expect(() => Part.fromData({ ...clone(fixture), attributes: [entry] })).toThrow(ModelError);
@@ -188,7 +197,7 @@ describe('Part attribute integration', () => {
         return thrown;
       }
     })();
-    expect(error).toMatchObject({ code: 'invalid_attributes', path: 'attributes[0].class_type' });
+    expect(error).toMatchObject({ code: 'invalid_attributes', path: 'attributes[0].name' });
     const record = corpus.attributes[1].data;
     expect(() => new Part('A', base().geo, [], base().collider, [record])).toThrow(ModelError);
   });

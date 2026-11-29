@@ -196,15 +196,5 @@
  * @property {string|null} reason Machine-readable normal stop reason, or null on completion.
  */
 
-/**
- * @typedef {Object} AdjustmentProgress
- * @property {number} target
- * @property {number} count Actual surviving count.
- * @property {import('../core/part.js').Part[]} added Registered Part references.
- * @property {import('../core/part.js').Part[]} removed Removed Part references.
- * @property {boolean} completed
- * @property {string|null} reason
- */
-
 // Makes this file a module for JSDoc import() types; it has no runtime export.
 export {};

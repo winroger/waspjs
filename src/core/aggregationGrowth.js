@@ -105,53 +105,6 @@ export function growRandom(aggregation, count) {
   return growthResult(count, added);
 }
 
-/**
- * Grow or shrink toward a target count, reporting each change to the viewer.
- * Shrinking removes the last leaf in sequence order, so ancestors stay.
- * @internal
- * @param {Aggregation} aggregation
- * @param {number} target
- * @param {{addEntity: function(Part): void, removeEntity: function(Part): void}} viewer
- * @returns {import('../types/index.js').WorkflowResult<import('../types/index.js').AdjustmentProgress>}
- */
-export function adjustPartCount(aggregation, target, viewer) {
-  if (!Number.isSafeInteger(target) || target < 0)
-    return failure('invalid_count', 'Target must be a nonnegative safe integer', 'target');
-  const added = [];
-  const removed = [];
-  let stop = null;
-  while (aggregation.getParts().length < target) {
-    const result = aggregation.addPartToAggregation();
-    if (result.value === null) {
-      stop = result.diagnostics[0];
-      break;
-    }
-    added.push(result.value);
-    viewer.addEntity(result.value);
-  }
-  while (aggregation.getParts().length > target) {
-    const parts = aggregation.getParts();
-    const parentIds = new Set(parts.map((part) => part.parent));
-    const leaf = [...parts].reverse().find((part) => !parentIds.has(part.id));
-    if (!leaf) {
-      stop = { code: 'invalid_hierarchy', message: 'No removable leaf exists' };
-      break;
-    }
-    const result = aggregation.removePartFromAggregation(leaf.id);
-    if (result.value === null) {
-      stop = result.diagnostics[0];
-      break;
-    }
-    removed.push(...result.value);
-    for (const part of result.value) viewer.removeEntity(part);
-  }
-  const count = aggregation.getParts().length;
-  return success(
-    { target, count, added, removed, completed: count === target, reason: stop?.code ?? null },
-    stop ? [{ ...stop, severity: 'warning', path: stop.path ?? '' }] : []
-  );
-}
-
 /** @typedef {import('./aggregation.js').Aggregation} Aggregation */
 
 /** @typedef {import('./part.js').Part} Part */

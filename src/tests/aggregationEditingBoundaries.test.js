@@ -44,14 +44,6 @@ function roundtrip(aggregation) {
     expect(loaded.value.getParts().map((p) => p.id)).toEqual(ids);
   }
 }
-function viewerFor(aggregation) {
-  const visible = new Set(aggregation.getParts().map((p) => p.id));
-  return {
-    visible,
-    addEntity: vi.fn((part) => visible.add(part.id)),
-    removeEntity: vi.fn((part) => visible.delete(part.id)),
-  };
-}
 describe('safe numeric Part ID allocation', () => {
   it.each([
     [maxId, true],
@@ -124,78 +116,34 @@ describe('safe numeric Part ID allocation', () => {
     roundtrip(a);
   });
 });
-describe('sequence-independent viewer-coordinated shrinking', () => {
-  it.each([
-    [true, 0],
-    [false, 0],
-    [true, 1],
-    [false, 1],
-  ])('shrinks a child-before-parent Full=%s import to %s', (full, target) => {
+describe('removal in reordered imports', () => {
+  it.each([true, false])('removes a child listed before its parent (Full=%s)', (full) => {
     const source = assembly();
     source.placeFirstPart('A');
     source.placePartAtConnection(0, 0, 'B', 1);
     const a = remap(source, [0, 1], full, [1, 0]);
-    const live = a.getParts(),
-      viewer = viewerFor(a);
-    expect(a.modifyParts(target, viewer)).toMatchObject({
-      value: { completed: true },
-    });
+    const live = a.getParts();
+    expect(a.removePartFromAggregation(1).value.map((part) => part.id)).toEqual([1]);
     expect(a.getParts()).toBe(live);
-    expect(a.getParts().map((p) => p.id)).toEqual(target ? [0] : []);
-    expect([...viewer.visible]).toEqual(target ? [0] : []);
-    expect(viewer.removeEntity.mock.calls.map(([p]) => p.id)).toEqual(target ? [1] : [1, 0]);
-    if (target) expect(a.getParts()[0].activeConnections).toContain(0);
+    expect(a.getParts()[0].activeConnections).toContain(0);
     roundtrip(a);
   });
-  it('removes the last leaf by parent links in a reordered, mixed-ID branching import', () => {
+  it('removes a branch by parent links in a mixed-ID import', () => {
     const source = assembly();
     source.placeFirstPart('A');
     source.placePartAtConnection(0, 0, 'B', 1);
     source.placePartAtConnection(0, 1, 'B', 0);
     source.placePartAtConnection(1, 0, 'B', 1);
-    expect(source.getParts()).toHaveLength(4);
     const a = remap(source, ['root', 70, 'side', 100], false, [100, 'side', 70, 'root']);
-    const viewer = viewerFor(a);
-    a.modifyParts(2, viewer);
-    expect(a.getParts().map((p) => p.id)).toEqual([70, 'root']);
-    expect([...viewer.visible].sort()).toEqual([70, 'root'].sort());
-    expect(viewer.removeEntity.mock.calls.map(([p]) => p.id)).toEqual(['side', 100]);
-    expect(a.getParts().find((p) => p.id === 'root').activeConnections).toContain(1);
-    expect(a.getParts().find((p) => p.id === 70).activeConnections).toContain(0);
-    roundtrip(a);
-  });
-  it('stops without touching the viewer when model removal returns false', () => {
-    const a = assembly();
-    a.placeFirstPart('A');
-    const viewer = viewerFor(a),
-      before = state(a);
-    vi.spyOn(a, 'removePartFromAggregation').mockReturnValue({
-      value: null,
-      diagnostics: [
-        { severity: 'error', code: 'unknown_part', path: 'partId', message: 'Part not found' },
-      ],
-    });
-    a.modifyParts(0, viewer);
-    expect(viewer.removeEntity).not.toHaveBeenCalled();
-    expect(state(a)).toEqual(before);
-  });
-  it('keeps no-op, ordinary growth/shrink and stopped-growth viewer behavior', () => {
-    const a = assembly();
-    a.modifyParts(0);
-    a.placeFirstPart('A');
-    a.setActivePartTypes(['B']);
-    const viewer = viewerFor(a);
-    a.modifyParts(1);
-    a.modifyParts(3, viewer);
-    expect(a.getParts()).toHaveLength(3);
-    expect(viewer.visible.size).toBe(3);
-    a.modifyParts(1, viewer);
-    expect([...viewer.visible]).toEqual(a.getParts().map((p) => p.id));
-    a.setActivePartTypes([]);
-    a.modifyParts(0, viewer);
-    a.modifyParts(1, viewer);
-    expect(a.getParts()).toHaveLength(0);
-    expect(viewer.visible.size).toBe(0);
+    const removed = a.removePartFromAggregation(70).value.map((part) => part.id);
+    expect(removed.sort()).toEqual([70, 100].sort());
+    expect(
+      a
+        .getParts()
+        .map((part) => part.id)
+        .sort()
+    ).toEqual(['root', 'side'].sort());
+    expect(a.getParts().find((part) => part.id === 'root').activeConnections).toContain(0);
     roundtrip(a);
   });
 });
