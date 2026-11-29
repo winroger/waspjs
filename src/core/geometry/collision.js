@@ -61,6 +61,37 @@ function collisionMesh(mesh) {
 }
 
 /**
+ * Model-space bounds of a mesh surface, as the strict bounds test of
+ * checkMeshesIntersection uses them, or null when the mesh has no surface.
+ * The box is the shared cache entry; callers must not change it.
+ * @internal
+ * @param {THREE.Mesh} mesh
+ * @returns {THREE.Box3|null}
+ */
+export function meshBounds(mesh) {
+  return collisionMesh(mesh)?.bounds ?? null;
+}
+
+/**
+ * Whether two boxes overlap in strict intervals on every axis, the bounds test of
+ * checkMeshesIntersection: touching boxes do not overlap.
+ * @internal
+ * @param {THREE.Box3} first
+ * @param {THREE.Box3} second
+ * @returns {boolean}
+ */
+export function boundsOverlap(first, second) {
+  return (
+    first.max.x > second.min.x &&
+    first.min.x < second.max.x &&
+    first.max.y > second.min.y &&
+    first.min.y < second.max.y &&
+    first.max.z > second.min.z &&
+    first.min.z < second.max.z
+  );
+}
+
+/**
  * JS adapter for Rhino Mesh.ClosestPoint in GH aggregation.py check_blocked_connections.
  * Distance to the surface, not containment, collider overlap or render raycasting.
  * Includes local model placement; scene parents are presentation only. Reuses
@@ -201,13 +232,7 @@ export function checkMeshesIntersection(mesh1, mesh2) {
   const secondPlaced = collisionMesh(mesh2);
   if (!firstPlaced || !secondPlaced) return false;
   // GH's measured endpoint contacts do not overlap strict bounding intervals.
-  for (const axis of ['x', 'y', 'z']) {
-    if (
-      firstPlaced.bounds.max[axis] <= secondPlaced.bounds.min[axis] ||
-      firstPlaced.bounds.min[axis] >= secondPlaced.bounds.max[axis]
-    )
-      return false;
-  }
+  if (!boundsOverlap(firstPlaced.bounds, secondPlaced.bounds)) return false;
   firstPlaced.tree ??= new MeshBVH(firstPlaced.geometry, { indirect: true });
   secondPlaced.tree ??= new MeshBVH(secondPlaced.geometry, { indirect: true });
   const corners = [

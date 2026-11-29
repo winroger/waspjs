@@ -1,36 +1,83 @@
-/** WaspJS — rule tables and active-rule lookup. GH counterpart: src/wasp/core/connection.py. */
-import { Connection } from './connection.js';
+/** WaspJS — indexed rule tables and active-rule lookup. GH counterpart: src/wasp/core/connection.py. */
 
-const generateRulesTable = Connection.prototype.generateRulesTable;
+/** No rules for an endpoint; shared and frozen so callers cannot grow it. */
+const noRules = Object.freeze([]);
+
+/** Index per rules array, so Aggregations and working copies that share rules share it. */
+const indexes = new WeakMap();
 
 /**
- * Rebuild every connection's rule table from one index of the rules, then reopen
- * every slot. Equivalent to Connection.generateRulesTable per connection: live Rules
- * keep their identity, order and duplicates, and Rule.active stays metadata. The
- * index lives for one call, so in-place edits to rules are always observed.
- * @internal
- * @param {Part} part
- * @param {Rule[]} rules
+ * Directed rules grouped by their start endpoint (part name and connection index),
+ * built in one pass. A lookup returns the same Rule objects, in rule-array order and
+ * with duplicates, as Connection.generateRulesTable selects from the array, so
+ * Part.resetPart(index) builds GH rule tables without scanning every rule again.
+ * The index is a snapshot of the rule endpoints: edits to Rule objects after it was
+ * built are not seen. Aggregation.ruleIndex rebuilds it when its rules array is
+ * replaced or changes length.
+ * JS-specific: GH Connection.generate_rules_table scans the full rule list.
  */
-export function resetIndexedRules(part, rules) {
-  const rulesByConnection = new Map();
-  // forEach skips holes in sparse rule arrays, as generateRulesTable does.
-  rules.forEach((rule) => {
-    if (rule.partA !== part.name || Number.isNaN(rule.connectionA)) return;
-    if (!rulesByConnection.has(rule.connectionA)) rulesByConnection.set(rule.connectionA, []);
-    rulesByConnection.get(rule.connectionA).push(rule);
-  });
-  part.activeConnections = [];
-  for (const [index, connection] of part.connections.entries()) {
-    // A Connection with another owner or its own rule-table method keeps its own lookup.
-    if (connection.part !== part.name || connection.generateRulesTable !== generateRulesTable)
-      connection.generateRulesTable(rules);
-    else {
-      connection.rulesTable = [...(rulesByConnection.get(connection.id) ?? [])];
-      connection.activeRules = connection.rulesTable.map((_, ruleIndex) => ruleIndex);
-    }
-    part.activeConnections.push(index);
+export class RuleIndex {
+  /**
+   * @param {Rule[]} rules Kept by reference; holes in sparse arrays are skipped
+   */
+  constructor(rules) {
+    /** The indexed rules array. */
+    this.rules = rules;
+    /** rules.length when the index was built. */
+    this.size = rules.length;
+    /** @internal partA → connectionA → Rule[] */
+    this._byStart = new Map();
+    // forEach skips holes, as Array.prototype.filter does in generateRulesTable.
+    rules.forEach((rule) => {
+      // NaN never equals itself, so generateRulesTable never selects it.
+      if (Number.isNaN(rule.connectionA)) return;
+      let byConnection = this._byStart.get(rule.partA);
+      if (!byConnection) this._byStart.set(rule.partA, (byConnection = new Map()));
+      const list = byConnection.get(rule.connectionA);
+      if (list) list.push(rule);
+      else byConnection.set(rule.connectionA, [rule]);
+    });
   }
+
+  /**
+   * Rules that start at one connection of a Part, in rule-array order.
+   * @param {string} partName Rule partA
+   * @param {number} connectionId Rule connectionA
+   * @returns {readonly Rule[]} Shared array; copy it before changing it
+   */
+  rulesFor(partName, connectionId) {
+    return this._byStart.get(partName)?.get(connectionId) ?? noRules;
+  }
+
+  /**
+   * Whether a rule places partB at connectionB on partA's connectionA, whatever its
+   * stored active flag.
+   * @param {string} partA
+   * @param {number} connectionA
+   * @param {string} partB
+   * @param {number} connectionB
+   * @returns {boolean}
+   */
+  hasRule(partA, connectionA, partB, connectionB) {
+    return this.rulesFor(partA, connectionA).some(
+      (rule) => rule.partB === partB && rule.connectionB === connectionB
+    );
+  }
+}
+
+/**
+ * The shared RuleIndex of a rules array, rebuilt when the array changed length.
+ * @internal
+ * @param {Rule[]} rules
+ * @returns {RuleIndex}
+ */
+export function ruleIndexFor(rules) {
+  let index = indexes.get(rules);
+  if (!index || index.size !== rules.length) {
+    index = new RuleIndex(rules);
+    indexes.set(rules, index);
+  }
+  return index;
 }
 
 /**
@@ -67,6 +114,8 @@ export function rulePermits(parent, connectionOnParent, child, connectionOnChild
     findActiveRule(connection, child.name, connectionOnChild) !== undefined
   );
 }
+
+/** @typedef {import('./connection.js').Connection} Connection */
 
 /** @typedef {import('./part.js').Part} Part */
 

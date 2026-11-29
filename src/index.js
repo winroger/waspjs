@@ -18,3 +18,6 @@ export { transformToData, transformFromData } from './core/transport/matrixData.
 export { generateRules } from './operations/generateRules.js';
 export { importAggregation } from './operations/importAggregation.js';
 export { definitionFingerprint } from './core/transport/definitionFingerprint.js';
+export { RuleIndex } from './core/ruleIndex.js';
+export { validateAggregationData } from './validation/imports.js';
+export { validatePlacedState } from './validation/placedState.js';

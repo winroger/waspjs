@@ -17,6 +17,7 @@ import {
   collectOpenConnections,
   collectValidPlacements,
   collisionReport,
+  connectionContacts,
   freeConnections,
 } from './aggregationQueries.js';
 import {
@@ -35,7 +36,7 @@ import {
   placeDetached,
   removeOnly,
 } from './aggregationEditing.js';
-import { findActiveRule } from './ruleIndex.js';
+import { findActiveRule, ruleIndexFor } from './ruleIndex.js';
 
 /**
  * Placed Parts grown from base definitions through directed rules, with collision checks.
@@ -58,6 +59,14 @@ export class Aggregation {
     this.graph = new Graph();
     this.mode = mode;
     this.collisionCheck = true;
+    /**
+     * Runtime collision policy for placement and editing, not serialized:
+     * 'enforce' rejects colliding placements while collisionCheck (GH coll_check) is
+     * true; 'off' skips the check without changing the stored flag.
+     * JS-specific: lets an app show collisions instead of rejecting them.
+     * @type {'enforce'|'off'}
+     */
+    this.collisionPolicy = 'enforce';
     this.removedParts = [];
     /** @internal Unknown record keys, including field and catalog, written back unchanged. */
     this._extraData = {};
@@ -141,6 +150,43 @@ export class Aggregation {
    */
   toPlacementData() {
     return writePlacementData(this);
+  }
+
+  /**
+   * The RuleIndex of `rules`, built on first use and shared by every Aggregation and
+   * working copy that holds the same array. It is rebuilt when `rules` is replaced or
+   * changes length; after editing Rule endpoints in place, assign a new array.
+   * Placement and import reset rule tables through it, so an app with a large rule
+   * set pays one indexing pass instead of a scan per placed Part.
+   * JS-specific view.
+   * @returns {RuleIndex}
+   */
+  get ruleIndex() {
+    return ruleIndexFor(this.rules);
+  }
+
+  /**
+   * The numeric ID the next placed Part receives. IDs are allocated in increasing
+   * order and never reused; a working copy that shares placed Parts or continues a
+   * session sets it from its source. JS-specific.
+   * @returns {number}
+   */
+  get nextId() {
+    return this._nextId;
+  }
+
+  /**
+   * @param {number} value Safe integer, not below the current next ID
+   * @throws {ModelError} invalid_id when the value is not a safe integer or would
+   *   allocate an ID again
+   */
+  set nextId(value) {
+    if (!Number.isSafeInteger(value) || value < this._nextId)
+      throw new ModelError(
+        'Next ID must be a safe integer not below the current one',
+        'invalid_id'
+      );
+    this._nextId = value;
   }
 
   /**
@@ -251,7 +297,7 @@ export class Aggregation {
    */
   _registerPart(part, parent = null, connectionId = null, childConnectionId = null) {
     if (!this._canAllocateId()) throw new ModelError('Part ID range exhausted', 'id_exhausted');
-    part.resetPart(this.rules);
+    part.resetPart(this.ruleIndex);
     part.id = this._nextId++;
     if (parent) connectParts(parent, connectionId, part, childConnectionId);
     this.aggregatedParts.push(part);
@@ -275,14 +321,27 @@ export class Aggregation {
    * Check a candidate's primary collider against every placed Part, as in GH mode 0.
    * GH-Wasp difference: the JS surface-only contract has no GH center-overlap gate.
    * Every collider is tested, since JS dim comes from display geometry and is not a
-   * safe radius for off-center or larger collider meshes. coll_check=false skips it.
+   * safe radius for off-center or larger collider meshes. coll_check=false or the
+   * 'off' collision policy skips it.
    * @internal
    * @param {Part|{collider: Collider, geo: import('three').Mesh}} candidate A placed
    *   Part, or a placement probe with the same collider and display mesh
+   * @param {object} [obstacles] Obstacle cache of aggregatedParts for one query
    * @returns {boolean} True when blocked
+   * @throws {ModelError} invalid_option for an unknown collisionPolicy
    */
-  _checkCollision(candidate) {
-    return this.collisionCheck && placementBlocked(candidate, this.aggregatedParts);
+  _checkCollision(candidate, obstacles) {
+    if (this.collisionPolicy !== 'enforce' && this.collisionPolicy !== 'off')
+      throw new ModelError(
+        `Unknown collision policy: ${this.collisionPolicy}`,
+        'invalid_option',
+        'collisionPolicy'
+      );
+    return (
+      this.collisionCheck &&
+      this.collisionPolicy === 'enforce' &&
+      placementBlocked(candidate, this.aggregatedParts, obstacles)
+    );
   }
 
   /**
@@ -502,6 +561,34 @@ export class Aggregation {
   }
 
   /**
+   * Find connection frames of different placed Parts that coincide without being
+   * joined to each other: origins closer than tolerance and opposing normals (Z axes)
+   * within angleTolerance. Joints are parent links and graph edges at exactly those
+   * two connections. Origins are spatially hashed, so the query is linear in the
+   * number of connections for well-separated frames. Rotation variants that share
+   * an origin each produce a contact; tangent (X axis) agreement is not checked.
+   * With a part, only that Part's connections are matched against the placed Parts;
+   * it may be an unplaced candidate, such as a placement option's transformedPart.
+   * Same-ID Parts are skipped.
+   * JS-specific query. It complements GH check_blocked_connections
+   * (checkBlockedConnections), which closes indices by origin distance alone.
+   * @param {object} [options]
+   * @param {Part|null} [options.part=null] Match only this Part's connections
+   * @param {number} [options.tolerance=0.002] Strict origin distance in model units
+   * @param {number} [options.angleTolerance=1e-5] Radians between one normal and the
+   *   reversed other
+   * @param {boolean} [options.checkRules=false] Keep only pairs that a rule permits in
+   *   either direction, by part names and connection indices in ruleIndex; Rule.active
+   *   and per-slot activeRules are not consulted
+   * @returns {ConnectionContact[]} Sorted by first Part, first connection, then second
+   *   Part in sequence order; without a part, firstId precedes secondId in sequence
+   * @throws {ModelError} invalid_option, or invalid_plane for a nonfinite origin
+   */
+  getConnectionContacts(options = {}) {
+    return connectionContacts(this, options);
+  }
+
+  /**
    * Read-only pairwise collider blockage, independent of the collisionCheck flag.
    * Multi-variant results are directed availability checks, not every touching pair.
    * @returns {Array<{firstId: number|string, secondId: number|string, firstBlocked: boolean, secondBlocked: boolean}>}
@@ -520,3 +607,7 @@ export class Aggregation {
 /** @typedef {import('./part.js').Part} Part */
 
 /** @typedef {import('./rule.js').Rule} Rule */
+
+/** @typedef {import('./ruleIndex.js').RuleIndex} RuleIndex */
+
+/** @typedef {import('../types/index.js').ConnectionContact} ConnectionContact */

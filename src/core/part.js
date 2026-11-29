@@ -3,15 +3,15 @@ import * as THREE from 'three';
 
 import { ModelError } from '../contracts/results.js';
 import { Attribute } from './attributes.js';
-import { Collider } from './collider.js';
+import { Collider, checkColliderData } from './collider.js';
 import { Connection } from './connection.js';
 import { copyMesh, localMatrix, meshAreaCentroid, transformMesh } from './geometry/meshes.js';
 import { relativeTransform } from './geometry/transforms.js';
-import { resetIndexedRules } from './ruleIndex.js';
+import { RuleIndex } from './ruleIndex.js';
 import { idFromData } from './transport/aggregationData.js';
 import { transformFromData, transformToData } from './transport/matrixData.js';
-import { meshFromData, meshToData } from './transport/meshData.js';
-import { readNested, splitRecord, copyExtra } from './transport/records.js';
+import { meshArraysFromData, meshFromData, meshToData } from './transport/meshData.js';
+import { integerFromData, readNested, splitRecord, copyExtra } from './transport/records.js';
 
 /**
  * Wire keys read by Part.fromData. class_type stays with the kept keys, so an
@@ -111,73 +111,33 @@ export class Part {
    * @param {Part|null} [basePart=null] Required when geometry or collider is omitted
    * @returns {Part}
    * @throws {ModelError} class_type is not Part or AdvancedPart, a field is malformed,
-   *   or geometry or collider is omitted without a base that provides it
+   *   or geometry or collider is omitted without a base that provides it.
+   *   Connection indices (active_connections, conn_on_parent, conn_to_parent) must be
+   *   nonnegative integers or integer strings; Part IDs keep the int-or-original rule
    */
   static fromData(data, basePart = null) {
-    const { known, extra } = splitRecord(data, KNOWN_KEYS, 'Part');
-    if (!PART_CLASSES.includes(extra.class_type))
-      throw new ModelError(
-        `Unsupported part class: ${extra.class_type}`,
-        'unsupported_part',
-        'class_type'
-      );
-    const transformation = known.transform
-      ? readNested('transform', () => transformFromData(known.transform))
-      : new THREE.Matrix4();
+    const fields = readPartFields(data, basePart);
     // Only omitted data needs the base inverse; inline data is already placed.
     let baseToPart = null;
     const fromBase = () =>
-      (baseToPart ??= relativeTransform(transformation, basePart.transformation));
-    const requireBase = (field, value) => {
-      if (value == null) {
-        throw new ModelError(
-          `A Part record without ${field} requires a base Part that provides it`,
-          'missing_base',
-          field
-        );
-      }
-      return value;
-    };
-
-    const geometry = Object.hasOwn(known, 'geometry')
-      ? readNested('geometry', () => meshFromData(known.geometry))
-      : transformMesh(requireBase('geometry', basePart?.geo), fromBase());
-    const collider =
-      known.collider != null
-        ? readNested('collider', () => Collider.fromData(known.collider))
-        : requireBase('collider', basePart?.collider).transform(fromBase());
-    if (!Array.isArray(known.connections)) {
-      throw new ModelError('Expected a connections array', 'invalid_connections', 'connections');
-    }
-    const connections = known.connections.map((connection, i) =>
-      readNested(`connections[${i}]`, () => Connection.fromData(connection))
-    );
-    const attributes =
-      known.attributes == null && basePart !== null
-        ? basePart.attributes.map((attribute) => attribute.transform(fromBase()))
-        : readList(known, 'attributes', 'invalid_attributes').map((attribute, i) =>
-            readNested(`attributes[${i}]`, () => Attribute.fromData(attribute))
-          );
-
+      (baseToPart ??= relativeTransform(fields.transformation, basePart.transformation));
     const part = new Part(
-      known.name,
-      geometry,
-      connections,
-      collider,
-      attributes,
-      parseFloat(known.dim),
-      idFromData(known.id),
-      known.field
+      fields.known.name,
+      fields.geometry ?? transformMesh(basePart.geo, fromBase()),
+      fields.connections,
+      fields.collider ?? basePart.collider.transform(fromBase()),
+      fields.attributes ?? basePart.attributes.map((attribute) => attribute.transform(fromBase())),
+      fields.dim,
+      fields.id,
+      fields.known.field
     );
-    part.transformation = transformation;
-    part.parent = idFromData(known.parent);
-    part.connOnParent = idFromData(known.conn_on_parent);
-    part.connToParent = idFromData(known.conn_to_parent);
-    if (Array.isArray(known.active_connections)) {
-      part.activeConnections = known.active_connections.map(idFromData);
-    }
-    part.children = readList(known, 'children', 'invalid_collection').map(idFromData);
-    part._extraData = extra;
+    part.transformation = fields.transformation;
+    part.parent = fields.parent;
+    part.connOnParent = fields.connOnParent;
+    part.connToParent = fields.connToParent;
+    if (fields.activeConnections) part.activeConnections = fields.activeConnections;
+    part.children = fields.children;
+    part._extraData = fields.extra;
     return part;
   }
 
@@ -216,11 +176,23 @@ export class Part {
   /**
    * Rebuild rule tables and reopen every connection in place.
    * This resets occupancy; aggregation import restores its occupied slots separately.
-   * @param {import('./rule.js').Rule[]} rules
+   * Rule tables equal Connection.generateRulesTable per connection: live Rules keep
+   * their identity, order and duplicates, and Rule.active stays metadata. A rules
+   * array is indexed for this call, so edits to its Rules are always observed; pass
+   * a RuleIndex (such as Aggregation.ruleIndex) to skip that scan for large rule sets.
+   * A Connection with its own generateRulesTable receives `rules` unchanged.
+   * @param {import('./rule.js').Rule[]|RuleIndex} rules
    * @returns {void}
    */
   resetPart(rules) {
-    resetIndexedRules(this, rules);
+    const index = rules instanceof RuleIndex ? rules : new RuleIndex(rules);
+    this.activeConnections = [];
+    for (const [connectionIndex, connection] of this.connections.entries()) {
+      if (connection.generateRulesTable === Connection.prototype.generateRulesTable)
+        connection.generateRulesTable(index);
+      else connection.generateRulesTable(rules);
+      this.activeConnections.push(connectionIndex);
+    }
   }
 
   /**
@@ -296,6 +268,166 @@ export class Part {
   transformCollider(matrix) {
     return this.collider.transform(matrix);
   }
+}
+
+/**
+ * Check a Part record with the guards of Part.fromData, without creating meshes or
+ * a Part. Independent fields are checked separately, so one record can report
+ * several errors. Base reconstruction (the inverse of the base pose) is not checked.
+ * @internal
+ * @param {import('../types/index.js').PartData} data
+ * @param {boolean} hasBase Whether a base Part provides omitted geometry and collider
+ * @param {(error: ModelError) => void} report Receives each field error
+ * @returns {PlacedFields|null} Placement fields as Part.fromData sets them, or null
+ *   when the record has an error
+ */
+export function checkPartData(data, hasBase, report) {
+  let isValid = true;
+  const fields = readPartFields(data, hasBase, (error) => {
+    isValid = false;
+    report(error);
+  });
+  if (!isValid) return null;
+  return {
+    name: fields.known.name,
+    id: fields.id,
+    parent: fields.parent,
+    connOnParent: fields.connOnParent,
+    connToParent: fields.connToParent,
+    children: fields.children,
+    activeConnections: fields.activeConnections ?? fields.connections.map((_, index) => index),
+    connections: fields.connections,
+  };
+}
+
+/**
+ * Read and check every Part record field. Omitted geometry, collider and attributes
+ * that the base provides are returned as null. Without report, the first error is
+ * thrown. With report, inline meshes and colliders are only checked, `base` says
+ * whether a base exists, and each independent field error is reported instead.
+ * @param {unknown} data
+ * @param {Part|boolean|null} base
+ * @param {((error: ModelError) => void)|null} [report=null]
+ * @throws {ModelError} Without report, any field error; with it, a non-record
+ */
+function readPartFields(data, base, report = null) {
+  const checkOnly = report !== null;
+  const field = (read) => {
+    if (!checkOnly) return read();
+    try {
+      return read();
+    } catch (error) {
+      if (!(error instanceof ModelError)) throw error;
+      report(error);
+      return undefined;
+    }
+  };
+  const { known, extra } = splitRecord(data, KNOWN_KEYS, 'Part');
+  field(() => {
+    if (!PART_CLASSES.includes(extra.class_type))
+      throw new ModelError(
+        `Unsupported part class: ${extra.class_type}`,
+        'unsupported_part',
+        'class_type'
+      );
+  });
+  field(() => {
+    if (typeof known.name !== 'string' || !known.name.length)
+      throw new ModelError('Expected a nonempty string name', 'invalid_name', 'name');
+  });
+  const transformation = field(() =>
+    known.transform
+      ? readNested('transform', () => transformFromData(known.transform))
+      : new THREE.Matrix4()
+  );
+  const requireBase = (name, isProvided) => {
+    if (!isProvided) {
+      throw new ModelError(
+        `A Part record without ${name} requires a base Part that provides it`,
+        'missing_base',
+        name
+      );
+    }
+    return null;
+  };
+  const geometry = field(() =>
+    Object.hasOwn(known, 'geometry')
+      ? readNested('geometry', () =>
+          (checkOnly ? meshArraysFromData : meshFromData)(known.geometry)
+        )
+      : requireBase('geometry', checkOnly ? base : base?.geo != null)
+  );
+  const collider = field(() =>
+    known.collider != null
+      ? readNested('collider', () =>
+          (checkOnly ? checkColliderData : Collider.fromData)(known.collider)
+        )
+      : requireBase('collider', checkOnly ? base : base?.collider != null)
+  );
+  const connections = field(() => {
+    if (!Array.isArray(known.connections))
+      throw new ModelError('Expected a connections array', 'invalid_connections', 'connections');
+    return known.connections.map((connection, i) =>
+      field(() => readNested(`connections[${i}]`, () => Connection.fromData(connection)))
+    );
+  });
+  const attributes = field(() =>
+    known.attributes == null && base
+      ? null
+      : readList(known, 'attributes', 'invalid_attributes').map((attribute, i) =>
+          field(() => readNested(`attributes[${i}]`, () => Attribute.fromData(attribute)))
+        )
+  );
+  const dim = field(() => {
+    const value = parseFloat(known.dim);
+    if (!Number.isFinite(value))
+      throw new ModelError('Expected a finite serialized dimension', 'invalid_extent', 'dim');
+    return value;
+  });
+  const activeConnections = field(() => {
+    if (known.active_connections == null) return null;
+    if (!Array.isArray(known.active_connections))
+      throw new ModelError(
+        'Expected an active_connections array',
+        'invalid_connections',
+        'active_connections'
+      );
+    return known.active_connections.map((value, i) =>
+      field(() => connectionIndexFromData(value, `active_connections[${i}]`))
+    );
+  });
+  return {
+    known,
+    extra,
+    transformation,
+    geometry: checkOnly ? null : geometry,
+    collider: checkOnly ? null : collider,
+    connections,
+    attributes,
+    dim,
+    id: idFromData(known.id),
+    parent: idFromData(known.parent),
+    connOnParent: field(() => connectionIndexFromData(known.conn_on_parent, 'conn_on_parent')),
+    connToParent: field(() => connectionIndexFromData(known.conn_to_parent, 'conn_to_parent')),
+    activeConnections,
+    children: field(() => readList(known, 'children', 'invalid_collection').map(idFromData)),
+  };
+}
+
+/**
+ * Placement fields of a Part record, as read by checkPartData.
+ * @typedef {{name: string, id: unknown, parent: unknown, connOnParent: number|null,
+ *   connToParent: number|null, children: unknown[], activeConnections: number[],
+ *   connections: Connection[]}} PlacedFields
+ */
+
+// A connection index: null when missing, otherwise a nonnegative integer or integer string.
+function connectionIndexFromData(value, path) {
+  if (value == null) return null;
+  const index = integerFromData(value, path);
+  if (index < 0)
+    throw new ModelError(`Expected a nonnegative ${path}`, 'invalid_connection_id', path);
+  return index;
 }
 
 // Optional list fields: missing or null reads as empty.

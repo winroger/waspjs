@@ -227,7 +227,7 @@ describe('importAggregation diagnostics', () => {
     const before = clone(raw);
     const result = importCore(raw);
     expect(result.value).toBeNull();
-    expect(codes(result)).toContain('import_failed');
+    expect(codes(result)).toContain('invalid_parent');
     expect(raw).toEqual(before);
   });
 

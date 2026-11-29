@@ -365,7 +365,7 @@ describe('Part attribute records', () => {
     const error = thrown(() =>
       Part.fromData({ ...clone(minimal), attributes: [{ values: [], transformable: true }] })
     );
-    expect(error).toMatchObject({ code: 'invalid_attributes', path: 'attributes[0].name' });
+    expect(error).toMatchObject({ code: 'invalid_attribute', path: 'attributes[0].name' });
     const base = attributedPart();
     const record = corpus.attributes[1].data;
     expect(() => new Part('A', base.geo, [], base.collider, [record])).toThrow(ModelError);

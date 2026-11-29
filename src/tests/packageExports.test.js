@@ -16,6 +16,7 @@ describe('package exports', () => {
         'Part',
         'Plane',
         'Rule',
+        'RuleIndex',
         'Visualizer',
         'checkMeshesIntersection',
         'definitionFingerprint',
@@ -26,6 +27,8 @@ describe('package exports', () => {
         'planeToPlane',
         'transformFromData',
         'transformToData',
+        'validateAggregationData',
+        'validatePlacedState',
       ].sort()
     );
   });

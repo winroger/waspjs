@@ -2,7 +2,7 @@
 import { ModelError } from '../contracts/results.js';
 import { copyMesh } from './geometry/meshes.js';
 import { distanceToMesh } from './geometry/collision.js';
-import { placementBlocked } from './geometry/placementCollision.js';
+import { colliderBlocked, placementObstacles } from './geometry/placementCollision.js';
 import { planeToPlane } from './geometry/transforms.js';
 import { Graph } from './graph.js';
 import { descendantIds, findPlacedPart, placedPart } from './aggregationState.js';
@@ -48,6 +48,8 @@ export function collectOpenConnections(parts) {
 export function collectValidPlacements(aggregation, partName, parents, connectionIds) {
   if (!Object.hasOwn(aggregation.parts, partName)) return [];
   const basePart = aggregation.parts[partName];
+  // Placed Parts do not change during the query, so obstacle bounds are built once.
+  const obstacles = placementObstacles(aggregation.aggregatedParts);
   const placements = [];
   for (const parent of parents) {
     for (const connectionId of connectionIds ?? parent.activeConnections) {
@@ -58,7 +60,7 @@ export function collectValidPlacements(aggregation, partName, parents, connectio
         const startingPlane = basePart.connections[rule.connectionB]?.flipPlane;
         if (!startingPlane) continue;
         const transform = planeToPlane(startingPlane, connection.plane);
-        if (aggregation._checkCollision(collisionProbe(basePart, transform))) continue;
+        if (aggregation._checkCollision(collisionProbe(basePart, transform), obstacles)) continue;
         let transformedPart = null;
         placements.push({
           parentPartId: parent.id,
@@ -108,12 +110,18 @@ function collisionProbe(basePart, transform) {
 export function collisionReport(aggregation) {
   const report = [];
   const parts = aggregation.aggregatedParts;
+  const entries = placementObstacles(parts).entries;
   for (const [index, first] of parts.entries()) {
-    for (const second of parts.slice(index + 1)) {
-      const firstBlocked = placementBlocked(first, [second]);
-      const secondBlocked = placementBlocked(second, [first]);
+    for (let otherIndex = index + 1; otherIndex < parts.length; otherIndex++) {
+      const firstBlocked = colliderBlocked(entries[index], [entries[otherIndex]]);
+      const secondBlocked = colliderBlocked(entries[otherIndex], [entries[index]]);
       if (firstBlocked || secondBlocked)
-        report.push({ firstId: first.id, secondId: second.id, firstBlocked, secondBlocked });
+        report.push({
+          firstId: first.id,
+          secondId: parts[otherIndex].id,
+          firstBlocked,
+          secondBlocked,
+        });
     }
   }
   return report;
@@ -161,6 +169,110 @@ export function freeConnections(aggregation, part, connectionsOnly, customGraph,
 }
 
 /**
+ * Coinciding connection frames between Parts that are not joined at them; see
+ * Aggregation.getConnectionContacts. Connection origins go into a spatial hash with
+ * cells of the tolerance size, so only origins in neighbouring cells are compared.
+ * @internal
+ * @param {Aggregation} aggregation
+ * @param {ContactOptions} options
+ * @returns {ConnectionContact[]}
+ * @throws {ModelError} Invalid option or connection origin
+ */
+export function connectionContacts(aggregation, options) {
+  const { part = null, tolerance = 0.002, angleTolerance = 1e-5, checkRules = false } = options;
+  if (!Number.isFinite(tolerance) || tolerance < 0)
+    throw new ModelError('Invalid contact tolerance', 'invalid_option', 'tolerance');
+  if (!Number.isFinite(angleTolerance) || angleTolerance < 0)
+    throw new ModelError('Invalid contact angle tolerance', 'invalid_option', 'angleTolerance');
+  if (typeof checkRules !== 'boolean')
+    throw new ModelError('Expected a boolean checkRules flag', 'invalid_option', 'checkRules');
+  const parts = aggregation.aggregatedParts;
+  // Distances are strict, so a zero tolerance has no contacts.
+  if (tolerance === 0) return [];
+  const cellOf = (origin) => {
+    if (!Number.isFinite(origin.x) || !Number.isFinite(origin.y) || !Number.isFinite(origin.z))
+      throw new ModelError('Invalid connection origin', 'invalid_plane');
+    return [origin.x, origin.y, origin.z].map((value) => Math.floor(value / tolerance));
+  };
+  const cells = new Map();
+  parts.forEach((other, index) => {
+    if (part && other.id === part.id) return;
+    other.connections.forEach((connection, connectionId) => {
+      const key = cellOf(connection.plane.origin).join(',');
+      const entry = { part: other, index, connectionId, plane: connection.plane };
+      const cell = cells.get(key);
+      if (cell) cell.push(entry);
+      else cells.set(key, [entry]);
+    });
+  });
+  const joints = new Set();
+  const joint = (firstId, firstConnection, secondId, secondConnection) => {
+    joints.add(`${firstId}:${firstConnection}|${secondId}:${secondConnection}`);
+    joints.add(`${secondId}:${secondConnection}|${firstId}:${firstConnection}`);
+  };
+  for (const placed of parts)
+    if (placed.parent !== null)
+      joint(placed.parent, placed.connOnParent, placed.id, placed.connToParent);
+  for (const neighbours of Object.values(aggregation.graph.graphDictionary))
+    for (const edge of Object.values(neighbours))
+      joint(edge.start, edge.connStart, edge.end, edge.connEnd);
+  const minCos = Math.cos(angleTolerance);
+  const contacts = [];
+  const queries = part ? [[-1, part]] : [...parts.entries()];
+  for (const [index, first] of queries) {
+    first.connections.forEach((connection, firstConnectionId) => {
+      const [x, y, z] = cellOf(connection.plane.origin);
+      const matches = [];
+      for (let dx = -1; dx <= 1; dx++)
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dz = -1; dz <= 1; dz++)
+            for (const entry of cells.get(`${x + dx},${y + dy},${z + dz}`) ?? []) {
+              if (entry.index <= index || entry.part.id === first.id) continue;
+              if (connection.plane.origin.distanceTo(entry.plane.origin) >= tolerance) continue;
+              const normal = connection.plane.zAxis;
+              const otherNormal = entry.plane.zAxis;
+              // Opposing normals: the angle between one normal and the reversed other.
+              if (-normal.dot(otherNormal) / (normal.length() * otherNormal.length()) < minCos)
+                continue;
+              if (
+                joints.has(
+                  `${first.id}:${firstConnectionId}|${entry.part.id}:${entry.connectionId}`
+                )
+              )
+                continue;
+              matches.push(entry);
+            }
+      matches.sort((a, b) => a.index - b.index || a.connectionId - b.connectionId);
+      for (const entry of matches) {
+        if (
+          checkRules &&
+          !aggregation.ruleIndex.hasRule(
+            first.name,
+            firstConnectionId,
+            entry.part.name,
+            entry.connectionId
+          ) &&
+          !aggregation.ruleIndex.hasRule(
+            entry.part.name,
+            entry.connectionId,
+            first.name,
+            firstConnectionId
+          )
+        )
+          continue;
+        contacts.push({
+          firstId: first.id,
+          firstConnectionId,
+          secondId: entry.part.id,
+          secondConnectionId: entry.connectionId,
+        });
+      }
+    });
+  }
+  return contacts;
+}
+
+/**
  * Sequence-order IDs of a placed Part's descendant branch, including the Part, or
  * of its whole component. Unknown IDs return [].
  * @internal
@@ -190,3 +302,7 @@ export function branchIds(aggregation, id, wholeComponent = false) {
 /** @typedef {{partId: number|string, connectionId: number, plane: import('./plane.js').Plane, type: string, rules: import('./rule.js').Rule[]}} OpenConnection */
 
 /** @typedef {import('../types/index.js').PlacementOption} PlacementOption */
+
+/** @typedef {import('../types/index.js').ContactOptions} ContactOptions */
+
+/** @typedef {import('../types/index.js').ConnectionContact} ConnectionContact */
