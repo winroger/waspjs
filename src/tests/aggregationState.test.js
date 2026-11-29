@@ -1,355 +1,201 @@
-/** WaspJS — actual GH Graph and aggregation-state comparisons; DisCo excluded. */
-import { describe, expect, it } from 'vitest';
+/** WaspJS tests — placed-Part state, removal and Part IDs against GH-Wasp records. */
+import { describe, expect, it, vi } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import process from 'node:process';
-import { Matrix4 } from 'three';
-import { Aggregation, Graph, Part, Rule } from '../index.js';
-import corpus from './fixtures/gh-rules-cases.json';
+import { Aggregation, Graph, Rule, importAggregation } from '../index.js';
 import reference from './fixtures/gh-aggregation-reference.json';
-const clone = (value) => globalThis.structuredClone(value);
-const bases = () => corpus.parts.map((p) => Part.fromData(clone(p)));
-const rules = () => corpus.rules.map(Rule.fromData);
-function fresh(size = 3) {
-  const a = new Aggregation('state', bases(), rules(), 42);
-  expect(a.placeFirstPart('A').value !== null).toBe(true);
-  for (let i = 1; i < size; i++)
-    expect(a.placePartAtConnection(i - 1, 0, 'B', 1).value !== null).toBe(true);
-  return a;
-}
-// Existing BVH construction reorders triangle lists; preserve vertex/winding data.
-// GH transports X/Y only; JS also includes the derived Z axis.
-function canonical(value) {
-  if (Array.isArray(value)) return value.map(canonical);
-  if (!value || typeof value !== 'object') return value;
-  return Object.fromEntries(
-    Object.entries(value)
-      .filter(([key]) => key !== 'zaxis')
-      .map(([key, v]) => [
-        key,
-        key === 'faces'
-          ? [...v].sort((a, b) => a.join(',').localeCompare(b.join(',')))
-          : canonical(v),
-      ])
+import { clone, expectNumeric, sortFaces, withoutPlaneZ } from './helpers/data.js';
+import {
+  assemblyState,
+  corpusAggregation,
+  corpusChain,
+  expectRoundtrip,
+  remapPartIds,
+} from './helpers/aggregations.js';
+
+const maxId = Number.MAX_SAFE_INTEGER;
+
+/** Graph, sequence and placed Parts; GH transports X/Y plane axes only. */
+const placementState = (data) =>
+  sortFaces(
+    withoutPlaneZ({
+      graph: data.graph,
+      sequence: data.aggregated_parts_sequence,
+      parts: data.aggregated_parts,
+    })
   );
-}
-function numeric(actual, expected) {
-  if (typeof expected === 'number') expect(Math.abs(actual - expected)).toBeLessThanOrEqual(1e-5);
-  else if (Array.isArray(expected)) {
-    expect(actual).toHaveLength(expected.length);
-    expected.forEach((v, i) => numeric(actual[i], v));
-  } else if (expected && typeof expected === 'object') {
-    expect(Object.keys(actual).sort()).toEqual(Object.keys(expected).sort());
-    for (const key of Object.keys(expected)) numeric(actual[key], expected[key]);
-  } else expect(actual).toEqual(expected);
-}
-function placementState(data) {
-  return canonical({
-    graph: data.graph,
-    sequence: data.aggregated_parts_sequence,
-    parts: data.aggregated_parts,
-  });
-}
-function invariants(a) {
-  const data = a.toData();
-  const byId = new Map(a.aggregatedParts.map((p) => [p.id, p]));
-  expect(a.graph.getNodes().map(String).sort()).toEqual([...byId.keys()].map(String).sort());
-  for (const p of a.aggregatedParts) {
-    expect(new Set(p.activeConnections).size).toBe(p.activeConnections.length);
-    for (const id of p.children) expect(byId.get(id).parent).toBe(p.id);
-    if (p.parent !== null) {
-      expect(byId.get(p.parent).children).toContain(p.id);
-      expect(byId.get(p.parent).activeConnections).not.toContain(p.connOnParent);
-      expect(p.activeConnections).not.toContain(p.connToParent);
-      expect(data.graph[p.parent][p.id]).toEqual({
-        start: p.parent,
-        end: p.id,
-        conn_start: p.connOnParent,
-        conn_end: p.connToParent,
-      });
-    }
-  }
-}
-describe('GH Graph counterpart', () => {
-  it('uses an actual pinned Rhino execution', () => {
-    expect(reference.provenance.kind).toBe('executed-gh-wasp-core-in-rhino');
-    expect(reference.provenance.gh_commit).toBe('9bf05acd945e8581244a6ef3bf5a0733018c9b6d');
-  });
-  it('matches directed queries, groups, edge attributes and duplicate-pair behavior', () => {
-    const g = Graph.fromData(reference.full.graph);
-    const expected = reference.graph_queries;
-    expect(g.getNodes()).toEqual(expected.nodes);
-    expect(g.getEdges()).toEqual(expected.edges);
-    expect(g.getEdges(false)).toEqual(expected.grouped);
-    // Runtime edges are camelCase; the wire keys are conn_start/conn_end.
-    const runtime = (edge) => ({
-      start: edge.start,
-      end: edge.end,
-      connStart: edge.conn_start,
-      connEnd: edge.conn_end,
-    });
-    expect(g.getEdgesAttributes()).toEqual(expected.attributes.map(runtime));
-    expect(g.getEdgesAttributes(false)).toEqual(
-      expected.grouped_attributes.map((group) => group.map(runtime))
-    );
-    expect(g.countEdges()).toBe(expected.count);
-    g.addEdge(0, 1, 9, 9);
-    g.removeNode(1);
-    expect(g.toData()).toEqual(reference.graph_after_remove);
-    // GH's JSON reader leaves string keys, so removing an integer ID can miss.
-    expect(reference.graph_reader_after_remove).toHaveProperty('1');
-  });
-  for (const [key, options] of [
-    ['full_graph', []],
-    ['filtered_graph', [true, 0.002, true]],
-    ['custom_graph', [true, 0.002, true, [new Rule('B', 1, 'A', 0)]]],
-  ]) {
-    it(`matches GH ${key} from connection origins`, () => {
-      expect(Graph.fromAggregation(fresh(), ...options).toData()).toEqual(reference[key]);
+
+/** Parenting, occupancy and sequence graph agree with each other. */
+function expectConsistent(aggregation) {
+  const data = aggregation.toData();
+  const byId = new Map(aggregation.aggregatedParts.map((part) => [part.id, part]));
+  expect(aggregation.graph.getNodes().map(String).sort()).toEqual(
+    [...byId.keys()].map(String).sort()
+  );
+  for (const part of aggregation.aggregatedParts) {
+    expect(new Set(part.activeConnections).size).toBe(part.activeConnections.length);
+    for (const id of part.children) expect(byId.get(id).parent).toBe(part.id);
+    if (part.parent === null) continue;
+    const parent = byId.get(part.parent);
+    expect(parent.children).toContain(part.id);
+    expect(parent.activeConnections).not.toContain(part.connOnParent);
+    expect(part.activeConnections).not.toContain(part.connToParent);
+    expect(data.graph[part.parent][part.id]).toEqual({
+      start: part.parent,
+      end: part.id,
+      conn_start: part.connOnParent,
+      conn_end: part.connToParent,
     });
   }
-  it('returns the existing sequence graph without geometry recomputation', () => {
-    const a = fresh();
-    expect(Graph.fromAggregation(a, false)).toBe(a.graph);
+}
+
+/** Import a remapped export and check that it loads without diagnostics. */
+function importRemapped(aggregation, ids, includeGeometry = true, sequence = ids) {
+  const data = remapPartIds(aggregation.toData(includeGeometry), ids, sequence);
+  const result = importAggregation({ format: 'core', data });
+  expect(result.diagnostics).toEqual([]);
+  return result.value;
+}
+
+describe('Aggregation state against GH-Wasp', () => {
+  it('records the same sequence graph and placed Parts as GH while placing', () => {
+    const aggregation = corpusChain();
+    expectNumeric(placementState(aggregation.toData()), placementState(reference.full));
+    expectConsistent(aggregation);
   });
-  it('uses model-unit tolerance and keeps isolated nodes', () => {
-    const a = fresh(2);
-    a.aggregatedParts[1] = a.aggregatedParts[1].transform(
-      new Matrix4().makeTranslation(0, 0.0015, 0)
-    );
-    expect(Graph.fromAggregation(a, true, 0.002).countEdges()).toBe(2);
-    const g = Graph.fromAggregation(a, true, 0.001);
-    expect(g.countEdges()).toBe(0);
-    expect(g.getNodes()).toEqual([0, 1]);
+
+  it.each(['full', 'light'])('imports GH %s data and continues like the GH trace', (variant) => {
+    const input = clone(reference[variant]);
+    const before = clone(input);
+    const aggregation = Aggregation.fromData(input);
+    expectNumeric(placementState(aggregation.toData()), placementState(reference.full));
+    expect(aggregation.placePartAtConnection(2, 0, 'B', 1).value).not.toBeNull();
+    expectNumeric(placementState(aggregation.toData()), placementState(reference.continued));
+    expectConsistent(aggregation);
+    expect(input).toEqual(before);
   });
-  it('keeps the first connection pair for a part pair, as GH does', () => {
-    const a = fresh(2);
-    a.aggregatedParts[0].connections.push(a.aggregatedParts[0].connections[0].copy());
-    const g = Graph.fromAggregation(a);
-    expect(g.countEdges()).toBe(2);
-    expect(g.graphDictionary[0][1].connStart).toBe(0);
-  });
-  it('does not alias inputs, exported snapshots or queried edge attributes', () => {
-    const raw = clone(reference.full.graph);
-    raw[0][1].metadata = { label: 'keep' };
-    const g = Graph.fromData(raw);
-    raw[0][1].metadata.label = 'input changed';
-    const output = g.toData();
-    output[0][1].metadata.label = 'output changed';
-    g.getEdgesAttributes()[0].connStart = 9;
-    expect(g.toData()[0][1].metadata.label).toBe('keep');
-    expect(g.toData()[0][1].conn_start).toBe(raw[0][1].conn_start);
-  });
-  it('copies nodes, edges and kept edge keys independently', () => {
-    const raw = clone(reference.full.graph);
-    raw[0][1].metadata = { label: 'keep' };
-    const g = Graph.fromData(raw);
-    const copy = g.copy();
-    expect(copy.toData()).toEqual(g.toData());
-    copy.addEdge(0, 2, 1, 1);
-    copy.graphDictionary[0][1].connEnd = 7;
-    copy.removeNode(2);
-    expect(g.toData()).toEqual(raw);
-  });
-  it('supports arbitrary string IDs, including object-property names', () => {
-    const g = new Graph();
-    g.addNode('__proto__');
-    g.addNode('42-beam');
-    g.addEdge('__proto__', '42-beam', 0, 1);
-    const restored = Graph.fromData(JSON.parse(JSON.stringify(g.toData())));
-    expect(restored.getNodes()).toEqual(['__proto__', '42-beam']);
-    expect(restored.getEdges()).toEqual([['__proto__', '42-beam']]);
-  });
-  it('explicitly rejects unsupported attribute export and invalid adjacency data', () => {
-    expect(() => new Graph().toData(true)).toThrow(/not implemented/);
-    expect(() => Graph.fromData([])).toThrow(/dictionary/);
-    expect(() => Graph.fromData({ 0: [] })).toThrow(/neighbours/);
-    expect(() => Graph.fromData({ 0: { 1: { start: 9, end: 1 } } })).toThrow(/edge/);
-    expect(() => Graph.fromAggregation(fresh(), true, -1)).toThrow(/tolerance/);
-  });
-});
-describe('aggregation state and roundtrips', () => {
-  it('automatically records the same sequence graph and placed state as GH', () => {
-    const a = fresh();
-    numeric(placementState(a.toData()), placementState(reference.full));
-    invariants(a);
-  });
-  for (const mode of ['full', 'light']) {
-    it(`${mode}: imports actual GH data and continues like the direct GH trace`, () => {
-      const input = clone(reference[mode]);
-      const before = clone(input);
-      const a = Aggregation.fromData(input);
-      numeric(placementState(a.toData()), placementState(reference.full));
-      expect(a.placePartAtConnection(2, 0, 'B', 1).value !== null).toBe(true);
-      numeric(placementState(a.toData()), placementState(reference.continued));
-      invariants(a);
-      expect(input).toEqual(before);
-    });
-    it(`${mode}: JS roundtrip retains pruned free connections, graph and additional metadata`, () => {
-      const raw = fresh().toData(mode === 'full');
+
+  it.each([true, false])(
+    'keeps pruned free connections, graph edge keys and extra metadata (Full=%s)',
+    (includeGeometry) => {
+      const raw = corpusChain().toData(includeGeometry);
       raw.metadata = { custom: { values: [1, false] } };
       raw.aggregated_parts[0].active_connections = [];
       raw.graph[0][1].label = 'retained';
-      const a = Aggregation.fromData(raw);
-      expect(a.aggregatedParts[0].activeConnections).toEqual([]);
-      expect(a.toData().metadata).toEqual(raw.metadata);
-      expect(a.graph.toData()[0][1].label).toBe('retained');
+      const aggregation = Aggregation.fromData(raw);
+      expect(aggregation.aggregatedParts[0].activeConnections).toEqual([]);
+      expect(aggregation.toData().metadata).toEqual(raw.metadata);
+      expect(aggregation.graph.toData()[0][1].label).toBe('retained');
       raw.metadata.custom.values[0] = 9;
-      expect(a.toData().metadata.custom.values[0]).toBe(1);
-    });
-  }
-  for (const graph of [undefined, {}]) {
-    it(`reconstructs legacy ${graph === undefined ? 'missing' : 'empty'} graph from parenting`, () => {
-      const raw = fresh().toData();
-      raw.graph = graph;
-      expect(Aggregation.fromData(raw).graph.toData()).toEqual(reference.full.graph);
-    });
-  }
-  it('exports directly supplied previous parts without mutating the legacy live graph', () => {
-    const a = fresh();
-    a.graph = new Graph();
-    expect(a.toData().graph).toEqual(reference.full.graph);
-    expect(a.graph.toData()).toEqual({});
+      expect(aggregation.toData().metadata.custom.values[0]).toBe(1);
+    }
+  );
+
+  it.each([undefined, {}])('rebuilds a legacy graph %j from parenting', (graph) => {
+    const raw = corpusChain().toData();
+    raw.graph = graph;
+    expect(Aggregation.fromData(raw).graph.toData()).toEqual(reference.full.graph);
   });
-  it('characterizes GH reader/reset defects while keeping JS occupancy and correct rules', () => {
+
+  it('exports the parenting graph of directly assigned Parts without changing the live graph', () => {
+    const aggregation = corpusChain();
+    aggregation.graph = new Graph();
+    expect(aggregation.toData().graph).toEqual(reference.full.graph);
+    expect(aggregation.graph.toData()).toEqual({});
+  });
+
+  it('keeps JS occupancy and the second Rule endpoint where the GH reader loses them', () => {
     expect(reference.native_imports.full.aggregated_parts[0].active_connections).toEqual([0, 1]);
     expect(reference.native_imports.full.rules[0].part2).toBe('A');
-    const a = Aggregation.fromData(reference.full);
-    expect(a.aggregatedParts[0].activeConnections).toEqual([1]);
-    expect(a.rules[0].partB).toBe('B');
+    const aggregation = Aggregation.fromData(reference.full);
+    expect(aggregation.aggregatedParts[0].activeConnections).toEqual([1]);
+    expect(aggregation.rules[0].partB).toBe('B');
     expect(reference.trimmed.aggregated_parts[1].children).toEqual([2]);
   });
-  it('removes a leaf without stale graph edges/children or reopening other used connections', () => {
-    const a = fresh();
-    a.removePartFromAggregation(2);
-    expect(a.aggregatedParts.map((p) => p.id)).toEqual([0, 1]);
-    expect(a.graph.toData()).toEqual(reference.trimmed.graph);
-    expect(a.aggregatedParts[0].activeConnections).toEqual([1]);
-    expect(a.aggregatedParts[1].children).toEqual([]);
-    expect(a.aggregatedParts[1].activeConnections).toEqual([0]);
-    expect(a.removePartFromAggregation(2).value !== null).toBe(false);
-    expect(a.placePartAtConnection(1, 0, 'B', 1).value.id).toBe(3);
-    invariants(a);
-  });
-  it('removes a dependent subtree and preserves a separate branch', () => {
-    const a = fresh();
-    const retainedList = a.getParts();
-    expect(a.placePartAtConnection(0, 1, 'B', 0).value !== null).toBe(true);
-    expect(a.removePartFromAggregation(1).value !== null).toBe(true);
-    expect(a.aggregatedParts.map((p) => p.id)).toEqual([0, 3]);
-    expect(a.getParts()).toBe(retainedList);
-    expect(a.removedParts.map((p) => p.id)).toEqual([1, 2]);
-    expect(a.aggregatedParts[0].children).toEqual([3]);
-    expect(a.aggregatedParts[0].activeConnections).toEqual([0]);
-    invariants(a);
-    const loaded = Aggregation.fromData(a.toData(false));
-    expect(loaded.placePartAtConnection(0, 0, 'B', 1).value.id).toBe(4);
-    invariants(loaded);
-  });
-  it('removes a root and all descendants while retaining monotonic IDs in memory', () => {
-    const a = fresh();
-    a.removePartFromAggregation(0);
-    expect(a.graph.toData()).toEqual({});
-    expect(a.aggregatedParts).toEqual([]);
-    expect(a.placeFirstPart('A').value.id).toBe(3);
-    invariants(a);
-  });
+
   it('does not alias exported parenting or occupancy arrays', () => {
-    const a = fresh();
-    const out = a.toData();
+    const aggregation = corpusChain();
+    const out = aggregation.toData();
     out.aggregated_parts[0].children.push(99);
     out.aggregated_parts[0].active_connections.push(0);
-    expect(a.aggregatedParts[0].children).toEqual([1]);
-    expect(a.aggregatedParts[0].activeConnections).toEqual([1]);
+    expect(aggregation.aggregatedParts[0].children).toEqual([1]);
+    expect(aggregation.aggregatedParts[0].activeConnections).toEqual([1]);
   });
-  it('normalizes only complete integer strings and retains sparse/string IDs and sequence', () => {
-    const raw = fresh().toData();
-    const ids = ['42-root', 10, 70];
-    const mapped = (id) => (id === null ? null : ids[id]);
-    const entries = Object.values(raw.aggregated_parts).map((p) => ({
-      ...p,
-      id: mapped(p.id),
-      parent: mapped(p.parent),
-      children: p.children.map(mapped),
-    }));
-    raw.aggregated_parts = Object.fromEntries(entries.map((p) => [p.id, p]));
-    raw.aggregated_parts_sequence = ids;
-    raw.graph = {};
-    const a = Aggregation.fromData(raw);
-    expect(a.aggregatedParts.map((p) => p.id)).toEqual(ids);
-    expect(a.toData().aggregated_parts_sequence).toEqual(ids);
-    expect(a.placePartAtConnection(70, 0, 'B', 1).value.id).toBe(71);
-    invariants(a);
+
+  it('keeps coll_check=false and obeys it in manual and random placement', () => {
+    const raw = corpusChain(1).toData();
+    raw.coll_check = false;
+    const manual = Aggregation.fromData(raw);
+    expect(manual.placePartAtConnection(0, 0, 'C', 1).value).not.toBeNull();
+    expect(manual.toData().coll_check).toBe(false);
+    const random = Aggregation.fromData(raw);
+    random.rules = [new Rule('A', 0, 'C', 1)];
+    random.aggregatedParts[0].resetPart(random.rules);
+    random.aggregatedParts[0].activeConnections = [0];
+    expect(random.addPartToAggregation().value).not.toBeNull();
+    expect(random.graph.getEdges()).toEqual([[0, 1]]);
   });
-  it('retains object-property names as IDs through core exports', () => {
-    const raw = fresh(1).toData();
-    raw.aggregated_parts[0].id = '__proto__';
-    raw.aggregated_parts = Object.fromEntries([['__proto__', raw.aggregated_parts[0]]]);
-    raw.aggregated_parts_sequence = ['__proto__'];
-    raw.graph = {};
-    const a = Aggregation.fromData(raw);
-    expect(Object.keys(a.toData().aggregated_parts)).toEqual(['__proto__']);
-    expect(Aggregation.fromData(JSON.parse(JSON.stringify(a.toData()))).aggregatedParts[0].id).toBe(
-      '__proto__'
-    );
-  });
+});
+
+describe('Aggregation.fromData state checks', () => {
   const invalid = {
-    missing_sequence_entry: (d) => d.aggregated_parts_sequence.push(999),
-    duplicate_sequence: (d) => {
-      d.aggregated_parts_sequence = [0, 0, 2];
+    missing_sequence_entry: (data) => data.aggregated_parts_sequence.push(999),
+    duplicate_sequence: (data) => {
+      data.aggregated_parts_sequence = [0, 0, 2];
     },
-    duplicate_id: (d) => {
-      d.aggregated_parts[1].id = 0;
+    duplicate_id: (data) => {
+      data.aggregated_parts[1].id = 0;
     },
-    missing_base: (d) => {
-      delete d.aggregated_parts[1].geometry;
-      d.aggregated_parts[1].name = 'Missing';
+    missing_base: (data) => {
+      delete data.aggregated_parts[1].geometry;
+      data.aggregated_parts[1].name = 'Missing';
     },
-    unknown_parent: (d) => {
-      d.aggregated_parts[1].parent = 99;
+    unknown_parent: (data) => {
+      data.aggregated_parts[1].parent = 99;
     },
-    stale_child: (d) => {
-      d.aggregated_parts[0].children.push(99);
+    stale_child: (data) => {
+      data.aggregated_parts[0].children.push(99);
     },
-    bad_connection: (d) => {
-      d.aggregated_parts[1].conn_on_parent = 99;
+    bad_connection: (data) => {
+      data.aggregated_parts[1].conn_on_parent = 99;
     },
-    missing_graph_node: (d) => {
-      delete d.graph[2];
+    missing_graph_node: (data) => {
+      delete data.graph[2];
     },
-    unknown_graph_node: (d) => {
-      d.graph[99] = {};
+    unknown_graph_node: (data) => {
+      data.graph[99] = {};
     },
-    bad_graph_edge: (d) => {
-      d.graph[0][1].conn_start = 99;
+    bad_graph_edge: (data) => {
+      data.graph[0][1].conn_start = 99;
     },
-    duplicate_active: (d) => {
-      d.aggregated_parts[0].active_connections = [1, 1];
+    duplicate_active: (data) => {
+      data.aggregated_parts[0].active_connections = [1, 1];
     },
-    invalid_active: (d) => {
-      d.aggregated_parts[0].active_connections = [99];
+    invalid_active: (data) => {
+      data.aggregated_parts[0].active_connections = [99];
     },
-    invalid_graph: (d) => {
-      d.graph = [];
+    invalid_graph: (data) => {
+      data.graph = [];
     },
-    compact_format: (d) => {
-      d.aggregation_name = d.name;
-      delete d.name;
+    compact_format: (data) => {
+      data.aggregation_name = data.name;
+      delete data.name;
     },
   };
-  for (const [name, mutate] of Object.entries(invalid)) {
-    it(`rejects ${name} instead of silently discarding state`, () => {
-      const raw = fresh().toData();
-      mutate(raw);
-      expect(() => Aggregation.fromData(raw)).toThrow();
-    });
-  }
-  it('honors explicit sequence for legacy array input', () => {
-    const raw = fresh().toData();
-    raw.aggregated_parts = Object.values(raw.aggregated_parts).reverse();
-    expect(Aggregation.fromData(raw).aggregatedParts.map((p) => p.id)).toEqual([0, 1, 2]);
+  it.each(Object.entries(invalid))('rejects %s instead of discarding state', (_name, mutate) => {
+    const raw = corpusChain().toData();
+    mutate(raw);
+    expect(() => Aggregation.fromData(raw)).toThrow();
   });
+
+  it('names the compact Save/Load format when rejecting it', () => {
+    expect(() => Aggregation.fromData({ aggregation_name: 'compact', parts: {} })).toThrow(
+      /Compact/
+    );
+  });
+
   it('rejects a cyclic hierarchy even when all graph edges and reciprocal links exist', () => {
-    const raw = fresh(2).toData();
+    const raw = corpusChain(2).toData();
     raw.aggregated_parts[0].parent = 1;
     raw.aggregated_parts[0].conn_on_parent = 0;
     raw.aggregated_parts[0].conn_to_parent = 1;
@@ -357,47 +203,170 @@ describe('aggregation state and roundtrips', () => {
     raw.graph[1][0] = { start: 1, end: 0, conn_start: 0, conn_end: 1 };
     expect(() => Aggregation.fromData(raw)).toThrow(/Cyclic/);
   });
-  it('preserves and actually obeys coll_check=false in manual and random placement', () => {
-    const raw = fresh(1).toData();
-    raw.coll_check = false;
-    const a = Aggregation.fromData(raw);
-    expect(a.placePartAtConnection(0, 0, 'C', 1).value !== null).toBe(true);
-    expect(a.toData().coll_check).toBe(false);
-    const b = Aggregation.fromData(raw);
-    b.rules = [new Rule('A', 0, 'C', 1)];
-    b.aggregatedParts[0].resetPart(b.rules);
-    b.aggregatedParts[0].activeConnections = [0];
-    expect(b.addPartToAggregation().value !== null).toBe(true);
-    expect(b.graph.getEdges()).toEqual([[0, 1]]);
-  });
-  it('records nodes and edges through random growth without changing the PRNG', () => {
-    const a = fresh(1);
-    a.aggregatedParts[0].activeConnections = [0];
-    a.aggregatedParts[0].connections[0].activeRules = [0];
-    expect(a.addPartToAggregation().value !== null).toBe(true);
-    invariants(a);
-    const empty = new Aggregation('empty', [], [], 42);
-    expect(empty.addPartToAggregation().value !== null).toBe(false);
-    expect(empty.graph.toData()).toEqual({});
-  });
-  it('keeps Mulberry32 seed mapping and restarts the seed on import, not its cursor', () => {
-    const a = fresh();
-    const baseline = new Aggregation('seed', [], [], 42);
-    expect(Array.from({ length: 4 }, () => baseline.randomFn())).toEqual([
-      0.6011037519201636, 0.44829055899754167, 0.8524657934904099, 0.6697340414393693,
-    ]);
-    const first = a.randomFn();
-    a.randomFn();
-    const loaded = Aggregation.fromData(a.toData());
-    expect(loaded.randomFn()).toBe(first);
-    expect(new Aggregation('seed', [], [], 42 + 2 ** 32).randomFn()).toBe(first);
-    expect(a.randomFn()).not.toBe(loaded.randomFn());
+
+  it('orders legacy array input by the explicit sequence', () => {
+    const raw = corpusChain().toData();
+    raw.aggregated_parts = Object.values(raw.aggregated_parts).reverse();
+    expect(Aggregation.fromData(raw).aggregatedParts.map((part) => part.id)).toEqual([0, 1, 2]);
   });
 });
+
+describe('Aggregation.removePartFromAggregation', () => {
+  it('removes a leaf, reopens only its parent connection and keeps IDs monotonic', () => {
+    const aggregation = corpusChain();
+    const leaf = aggregation.getParts()[2];
+    expect(aggregation.removePartFromAggregation(2)).toEqual({ value: [leaf], diagnostics: [] });
+    expect(aggregation.aggregatedParts.map((part) => part.id)).toEqual([0, 1]);
+    expect(aggregation.graph.toData()).toEqual(reference.trimmed.graph);
+    expect(aggregation.aggregatedParts[0].activeConnections).toEqual([1]);
+    expect(aggregation.aggregatedParts[1].children).toEqual([]);
+    expect(aggregation.aggregatedParts[1].activeConnections).toEqual([0]);
+    expect(aggregation.removePartFromAggregation(2)).toMatchObject({
+      value: null,
+      diagnostics: [{ code: 'unknown_part' }],
+    });
+    expect(aggregation.placePartAtConnection(1, 0, 'B', 1).value.id).toBe(3);
+    expectConsistent(aggregation);
+  });
+
+  it('removes a dependent subtree in the live array and keeps a separate branch', () => {
+    const aggregation = corpusChain();
+    const live = aggregation.getParts();
+    expect(aggregation.placePartAtConnection(0, 1, 'B', 0).value).not.toBeNull();
+    const removed = aggregation.removePartFromAggregation(1).value;
+    expect(removed.map((part) => part.id)).toEqual([1, 2]);
+    expect(aggregation.aggregatedParts.map((part) => part.id)).toEqual([0, 3]);
+    expect(aggregation.getParts()).toBe(live);
+    expect(aggregation.removedParts.map((part) => part.id)).toEqual([1, 2]);
+    expect(aggregation.aggregatedParts[0].children).toEqual([3]);
+    expect(aggregation.aggregatedParts[0].activeConnections).toEqual([0]);
+    expectConsistent(aggregation);
+    const loaded = Aggregation.fromData(aggregation.toData(false));
+    expect(loaded.placePartAtConnection(0, 0, 'B', 1).value.id).toBe(4);
+    expectConsistent(loaded);
+  });
+
+  it('removes a root with all descendants and keeps allocating after the last ID', () => {
+    const aggregation = corpusChain();
+    expect(aggregation.removePartFromAggregation(0).value).toHaveLength(3);
+    expect(aggregation.graph.toData()).toEqual({});
+    expect(aggregation.aggregatedParts).toEqual([]);
+    expect(aggregation.placeFirstPart('A').value.id).toBe(3);
+    expectConsistent(aggregation);
+  });
+
+  it.each([true, false])('removes a child listed before its parent (Full=%s)', (full) => {
+    const aggregation = importRemapped(corpusChain(2), [0, 1], full, [1, 0]);
+    const live = aggregation.getParts();
+    expect(aggregation.removePartFromAggregation(1).value.map((part) => part.id)).toEqual([1]);
+    expect(aggregation.getParts()).toBe(live);
+    expect(aggregation.getParts()[0].activeConnections).toContain(0);
+    expectRoundtrip(aggregation);
+  });
+
+  it('removes a branch by parent links in a mixed-ID import', () => {
+    const source = corpusChain(2);
+    source.placePartAtConnection(0, 1, 'B', 0);
+    source.placePartAtConnection(1, 0, 'B', 1);
+    const sequence = [100, 'side', 70, 'root'];
+    const aggregation = importRemapped(source, ['root', 70, 'side', 100], false, sequence);
+    const removed = aggregation.removePartFromAggregation(70).value.map((part) => part.id);
+    expect(removed.sort()).toEqual([100, 70]);
+    expect(aggregation.getParts().map((part) => part.id)).toEqual(['side', 'root']);
+    const root = aggregation.getParts().find((part) => part.id === 'root');
+    expect(root.activeConnections).toContain(0);
+    expectRoundtrip(aggregation);
+  });
+});
+
+describe('Aggregation Part IDs', () => {
+  it('normalizes only whole integer strings and keeps sparse and text IDs and the sequence', () => {
+    const ids = ['42-root', 10, 70];
+    const aggregation = Aggregation.fromData(remapPartIds(corpusChain().toData(), ids));
+    expect(aggregation.aggregatedParts.map((part) => part.id)).toEqual(ids);
+    expect(aggregation.toData().aggregated_parts_sequence).toEqual(ids);
+    expect(aggregation.placePartAtConnection(70, 0, 'B', 1).value.id).toBe(71);
+    expectConsistent(aggregation);
+  });
+
+  it('keeps object-property names as IDs through core exports', () => {
+    const aggregation = Aggregation.fromData(remapPartIds(corpusChain(1).toData(), ['__proto__']));
+    expect(Object.keys(aggregation.toData().aggregated_parts)).toEqual(['__proto__']);
+    const reloaded = Aggregation.fromData(JSON.parse(JSON.stringify(aggregation.toData())));
+    expect(reloaded.aggregatedParts[0].id).toBe('__proto__');
+  });
+
+  it('continues after the highest ID when placing into a re-imported Aggregation', () => {
+    expect(corpusAggregation().placeFirstPart('A').value.id).toBe(0);
+    const restored = Aggregation.fromData(corpusChain(2).toData());
+    expect(restored.placePartAtConnection(1, 0, 'B', 1).value.id).toBe(2);
+    expect(restored.aggregatedParts.map((part) => part.id)).toEqual([0, 1, 2]);
+  });
+
+  it.each([true, false])(
+    'allocates the last safe ID once, then reports id_exhausted without changes (Full=%s)',
+    (full) => {
+      const aggregation = importRemapped(corpusChain(1), [maxId - 1], full);
+      expect(aggregation.placePartAtConnection(maxId - 1, 0, 'B', 1).value.id).toBe(maxId);
+      const before = assemblyState(aggregation);
+      for (let repeat = 0; repeat < 2; repeat++) {
+        expect(aggregation.placePartAtConnection(maxId, 0, 'B', 1)).toMatchObject({
+          value: null,
+          diagnostics: [{ code: 'id_exhausted' }],
+        });
+        expect(assemblyState(aggregation)).toEqual(before);
+      }
+      expectRoundtrip(aggregation);
+    }
+  );
+
+  it.each(['placeFirstPart', 'addFirstPartToAggregation', 'addPartToAggregation'])(
+    '%s seeds with the last safe ID once, also after removal, then stops before drawing',
+    (method) => {
+      const aggregation = importRemapped(corpusChain(1), [maxId - 1]);
+      aggregation.removePartFromAggregation(maxId - 1);
+      expect(aggregation[method]('A').value).not.toBeNull();
+      expect(aggregation.getParts().map((part) => part.id)).toEqual([maxId]);
+      expectRoundtrip(aggregation);
+      aggregation.removePartFromAggregation(maxId);
+      const draw = vi.spyOn(aggregation, 'randomFn');
+      const before = assemblyState(aggregation);
+      expect(aggregation[method]('A')).toMatchObject({
+        value: null,
+        diagnostics: [{ code: 'id_exhausted' }],
+      });
+      expect(draw).not.toHaveBeenCalled();
+      expect(assemblyState(aggregation)).toEqual(before);
+    }
+  );
+
+  it('stops random attachment and batch growth at exhaustion before drawing or editing', () => {
+    const aggregation = importRemapped(corpusChain(1), [maxId]);
+    const draw = vi.spyOn(aggregation, 'randomFn');
+    const before = assemblyState(aggregation);
+    expect(aggregation.addPartToAggregation().value).toBeNull();
+    expect(aggregation.aggregateRandom(2).value.completed).toBe(false);
+    expect(draw).not.toHaveBeenCalled();
+    expect(assemblyState(aggregation)).toEqual(before);
+    aggregation.removePartFromAggregation(maxId);
+    const empty = assemblyState(aggregation);
+    expect(aggregation.aggregateRandom(1).value.completed).toBe(false);
+    expect(assemblyState(aggregation)).toEqual(empty);
+  });
+
+  it('keeps completed random batch progress when the next ID is exhausted', () => {
+    const aggregation = importRemapped(corpusChain(1), [maxId - 1]);
+    aggregation.collisionCheck = false;
+    expect(aggregation.aggregateRandom(2).value.completed).toBe(false);
+    expect(aggregation.getParts().map((part) => part.id)).toEqual([maxId - 1, maxId]);
+    expectRoundtrip(aggregation);
+  });
+});
+
 if (process.env.WASP_STATE_OUTPUT) {
-  const a = fresh();
-  const full = a.toData();
-  const light = a.toData(false);
+  const aggregation = corpusChain();
+  const full = aggregation.toData();
+  const light = aggregation.toData(false);
   const continued = {};
   for (const [name, data] of [
     ['full', full],
