@@ -18,6 +18,7 @@ describe('package exports', () => {
         'Rule',
         'Visualizer',
         'checkMeshesIntersection',
+        'definitionFingerprint',
         'generateRules',
         'importAggregation',
         'meshFromData',

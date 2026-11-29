@@ -10,6 +10,8 @@ import { isRecord } from './records.js';
  * Scene-parent transforms are presentation state, not part of the Wasp data.
  * JS adaptation: Rhino stores mesh vertices in placed coordinates, so the Three.js
  * local placement is baked in; indexed and non-indexed BufferGeometry are supported.
+ * Baked coordinates are rounded to Float32, the precision meshFromData stores, so
+ * written vertices read back exactly and a save after a load is byte-identical.
  * The mesh and its shared geometry are not updated or mutated.
  * @param {THREE.Mesh} mesh
  * @returns {import('../../types/index.js').MeshData}
@@ -22,7 +24,8 @@ export function meshToData(mesh) {
   const vertices = [];
   const faces = [];
   for (let i = 0; i < position.count; i++) {
-    vertices.push(vertex.fromBufferAttribute(position, i).applyMatrix4(matrix).toArray());
+    vertex.fromBufferAttribute(position, i).applyMatrix4(matrix);
+    vertices.push([Math.fround(vertex.x), Math.fround(vertex.y), Math.fround(vertex.z)]);
   }
   if (index) {
     for (let i = 0; i < index.count; i += 3) {

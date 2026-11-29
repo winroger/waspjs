@@ -10,7 +10,10 @@ import { isRecord } from './transport/records.js';
  */
 export class Plane {
   /**
-   * Copy the vectors and orthonormalize the frame from X and the Z direction.
+   * Copy the vectors. An orthonormal X/Z pair (within 1e-12) is kept
+   * as supplied, with Y = Z cross X; otherwise the frame is orthonormalized from X and
+   * the Z direction. Keeping orthonormal input exact makes copies and save/load
+   * round trips bit-identical.
    * @param {THREE.Vector3} origin
    * @param {THREE.Vector3} xAxis
    * @param {THREE.Vector3} zAxis
@@ -24,6 +27,12 @@ export class Plane {
       throw new ModelError('Invalid plane axes: xaxis and zaxis must be non-zero', 'invalid_plane');
     }
     this.origin = origin.clone();
+    if (isOrthonormalPair(xAxis, zAxis)) {
+      this.xAxis = xAxis.clone();
+      this.zAxis = zAxis.clone();
+      this.yAxis = new THREE.Vector3().crossVectors(this.zAxis, this.xAxis);
+      return;
+    }
     this.xAxis = xAxis.clone().normalize();
     this.zAxis = zAxis.clone().normalize();
     this.yAxis = new THREE.Vector3().crossVectors(this.zAxis, this.xAxis);
@@ -41,6 +50,9 @@ export class Plane {
    * X/Y is authoritative when both are present, as in the GH reader. A redundant
    * Z may agree or be its opposite (a legacy WaspJS convention); the latter is
    * normalized to X cross Y. Other contradictory third axes are rejected.
+   * Orthonormal X/Y (within 1e-12) is kept exactly, with the
+   * supplied Z when it equals X cross Y within that tolerance, so that
+   * `Plane.fromData(plane.toData()).toData()` reproduces the record.
    * GH-Wasp difference: GH ignores redundant Z; JS validates it to detect corrupt
    * mixed-axis payloads while accepting the legacy opposite-Z convention.
    * X/Z-only data uses the supplied normal. Unknown keys are dropped.
@@ -60,21 +72,28 @@ export class Plane {
       }
       return new Plane(origin, xAxis, readVector(data.zaxis, 'zaxis'));
     }
-    const zAxis = new THREE.Vector3().crossVectors(xAxis, readVector(data.yaxis, 'yaxis'));
+    const yAxis = readVector(data.yaxis, 'yaxis');
+    const zAxis = new THREE.Vector3().crossVectors(xAxis, yAxis);
     if (zAxis.lengthSq() === 0) {
       throw new ModelError('Invalid plane data: xaxis and yaxis are collinear', 'invalid_plane');
     }
-    zAxis.normalize();
-    if (data.zaxis !== undefined) {
-      const suppliedZ = readVector(data.zaxis, 'zaxis');
-      if (suppliedZ.lengthSq() === 0 || 1 - Math.abs(suppliedZ.normalize().dot(zAxis)) > 1e-6) {
-        throw new ModelError(
-          'Invalid plane data: zaxis must align with the X/Y normal',
-          'invalid_plane',
-          'zaxis'
-        );
-      }
+    const suppliedZ = data.zaxis === undefined ? null : readVector(data.zaxis, 'zaxis');
+    if (
+      suppliedZ &&
+      (suppliedZ.lengthSq() === 0 ||
+        1 - Math.abs(suppliedZ.clone().normalize().dot(zAxis.clone().normalize())) > 1e-6)
+    ) {
+      throw new ModelError(
+        'Invalid plane data: zaxis must align with the X/Y normal',
+        'invalid_plane',
+        'zaxis'
+      );
     }
+    if (isOrthonormalPair(xAxis, yAxis)) {
+      const keepsZ = suppliedZ && maxDifference(suppliedZ, zAxis) <= ORTHONORMAL_TOLERANCE;
+      return planeFromAxes(origin, xAxis, yAxis, keepsZ ? suppliedZ : zAxis);
+    }
+    zAxis.normalize();
     return new Plane(origin, xAxis, zAxis);
   }
 
@@ -92,13 +111,15 @@ export class Plane {
     };
   }
 
-  /** @returns {Plane} Independent copy of the frame vectors */
+  /** @returns {Plane} Independent, exact copy of the frame vectors */
   copy() {
-    return new Plane(this.origin, this.xAxis, this.zAxis);
+    return planeFromAxes(this.origin, this.xAxis, this.yAxis, this.zAxis);
   }
 
   /**
-   * Return a transformed copy; this plane is unchanged.
+   * Return a transformed copy; this plane is unchanged. Rotated axes are
+   * renormalized only when their length drifts beyond ORTHONORMAL_TOLERANCE, so an
+   * identity transform reproduces the frame exactly, like copy().
    * Compatibility limitation: GH parity is measured for rigid transforms only.
    * @param {THREE.Matrix4} matrix
    * @returns {Plane}
@@ -107,11 +128,45 @@ export class Plane {
     const plane = this.copy();
     const rotation = new THREE.Matrix4().extractRotation(matrix);
     plane.origin.applyMatrix4(matrix);
-    plane.xAxis.applyMatrix4(rotation).normalize();
-    plane.yAxis.applyMatrix4(rotation).normalize();
-    plane.zAxis.applyMatrix4(rotation).normalize();
+    for (const axis of [plane.xAxis, plane.yAxis, plane.zAxis]) {
+      axis.applyMatrix4(rotation);
+      if (Math.abs(axis.lengthSq() - 1) > ORTHONORMAL_TOLERANCE) axis.normalize();
+    }
     return plane;
   }
+}
+
+/**
+ * Largest deviation from unit length and orthogonality, and between a supplied Z
+ * and X cross Y, that is kept without re-orthonormalizing. It admits accumulated
+ * rounding of rigid transforms, not hand-authored approximations.
+ */
+const ORTHONORMAL_TOLERANCE = 1e-12;
+
+function isOrthonormalPair(first, second) {
+  return (
+    Math.abs(first.lengthSq() - 1) <= ORTHONORMAL_TOLERANCE &&
+    Math.abs(second.lengthSq() - 1) <= ORTHONORMAL_TOLERANCE &&
+    Math.abs(first.dot(second)) <= ORTHONORMAL_TOLERANCE
+  );
+}
+
+function maxDifference(first, second) {
+  return Math.max(
+    Math.abs(first.x - second.x),
+    Math.abs(first.y - second.y),
+    Math.abs(first.z - second.z)
+  );
+}
+
+// Build a frame from already orthonormal axes without recomputing any of them.
+function planeFromAxes(origin, xAxis, yAxis, zAxis) {
+  const plane = Object.create(Plane.prototype);
+  plane.origin = origin.clone();
+  plane.xAxis = xAxis.clone();
+  plane.yAxis = yAxis.clone();
+  plane.zAxis = zAxis.clone();
+  return plane;
 }
 
 function requireFiniteVector(value, name) {

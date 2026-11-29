@@ -196,5 +196,41 @@
  * @property {string|null} reason Machine-readable normal stop reason, or null on completion.
  */
 
+/**
+ * One placed Part of a placement record, in sequence order. Geometry, collider,
+ * connection frames, dim, field and kept record keys come from the named base
+ * definition placed at transform. Unknown entry keys are dropped.
+ * @typedef {Object} PlacedPartData
+ * @property {number|string} id
+ * @property {string} name Base definition name
+ * @property {TransformData} transform Cumulative placement, as Part.transformation
+ * @property {number|string|null} parent
+ * @property {number|null} conn_on_parent
+ * @property {number|null} conn_to_parent
+ * @property {number[]} active_connections Open connection indices
+ * @property {Array<number|string>} [children] Only when not the sequence order of
+ *   the Parts whose parent this is
+ * @property {AttributeData[]} [attributes] Only when not the base attributes placed
+ *   at transform
+ */
+
+/**
+ * WaspJS placement record: a compact project format that refers to its base Parts
+ * and rules by fingerprint instead of embedding them. JS-specific, not a GH format.
+ * Unknown top-level keys are kept and written back unchanged.
+ * @typedef {Object} PlacementData
+ * @property {'waspjs.placement'} format
+ * @property {1} version
+ * @property {string} name
+ * @property {{fingerprint: string}} definitions definitionFingerprint of the definitions
+ * @property {number} next_id Next numeric Part ID; IDs below it are never reused
+ * @property {boolean} coll_check
+ * @property {unknown} mode Stored GH mode
+ * @property {number} rnd_seed Seed only; the random cursor is not stored
+ * @property {Record<string, Record<string, GraphEdgeData>>} [graph] Only when not the
+ *   sequence graph of the parent joints
+ * @property {PlacedPartData[]} parts
+ */
+
 // Makes this file a module for JSDoc import() types; it has no runtime export.
 export {};

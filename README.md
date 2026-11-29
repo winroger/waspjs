@@ -93,6 +93,15 @@ const light = assembly.toData(false); // rebuilt from base Parts on load
 Both are the Grasshopper `Serialize Object` / `Deserialize Object` format. Compact
 Grasshopper Save/Load files are not supported.
 
+For project storage, a WaspJS placement record keeps only placed poses, joints and the
+ID counter, and refers to the base Parts and rules by fingerprint:
+
+```js
+const catalog = Aggregation.fromData(catalogData); // load the definitions once
+const record = assembly.toPlacementData(); // { format: 'waspjs.placement', version: 1, ... }
+const restored = Aggregation.fromPlacementData(record, catalog);
+```
+
 ## Supported scope
 
 WaspJS works with existing datasets; it does not author them. It supports the GH-Wasp

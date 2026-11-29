@@ -16,11 +16,14 @@ export class Connection {
    */
   constructor(plane, type, part, id) {
     this.plane = plane.copy();
-    // Preserve X and reverse Y/Z, matching GH's Plane(origin, X, -Y). Every Plane
-    // construction re-orthonormalizes the frame, so the number of copies is part of
-    // the numeric contract: keep it unchanged to keep saved frames bit-identical.
-    const source = this.plane.copy();
-    this.flipPlane = new Plane(source.origin, source.xAxis, source.zAxis.clone().negate());
+    // Preserve X and reverse Y/Z, matching GH's Plane(origin, X, -Y). Copies are
+    // exact and orthonormal frames are kept as supplied, so saved frames reload
+    // bit-identically.
+    this.flipPlane = new Plane(
+      this.plane.origin,
+      this.plane.xAxis,
+      this.plane.zAxis.clone().negate()
+    );
 
     this.type = type;
     this.part = part;
