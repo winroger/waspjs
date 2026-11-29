@@ -4,6 +4,7 @@ import { createSha256 } from './sha256.js';
 
 /** Prefix naming the hash and the canonical form below; a new form gets a new prefix. */
 const FINGERPRINT_PREFIX = 'sha256:';
+const FINGERPRINT_PATTERN = /^sha256:[0-9a-f]{64}$/;
 
 /** Rules serialized per hash update, to bound intermediate strings. */
 const RULE_BATCH = 4096;
@@ -90,6 +91,35 @@ export function definitionFingerprint(definitions) {
   const fingerprint = FINGERPRINT_PREFIX + hash.digestHex();
   fingerprints.set(rules, { parts, rules: [...rules], fingerprint });
   return fingerprint;
+}
+
+/**
+ * Record a fingerprint that was computed and stored earlier, for example at catalog
+ * publication, so toPlacementData/fromPlacementData and definitionFingerprint reuse
+ * it instead of hashing the definitions again. The value is trusted as given and is
+ * kept while the same Part and Rule objects are present in the same order, like a
+ * computed one; verify the source bytes (e.g. a storage checksum) before trusting it.
+ * @param {import('../aggregation.js').Aggregation} definitions Aggregation whose base
+ *   Parts and rules the fingerprint describes
+ * @param {string} fingerprint "sha256:" and 64 lowercase hex digits
+ * @returns {void}
+ * @throws {ModelError} invalid_definitions when definitions does not provide base
+ *   Parts and a rules array; invalid_fingerprint for a malformed fingerprint
+ */
+export function setDefinitionFingerprint(definitions, fingerprint) {
+  if (typeof definitions?.getBaseParts !== 'function' || !Array.isArray(definitions.rules))
+    throw new ModelError(
+      'Definitions must be an Aggregation with base Parts and rules',
+      'invalid_definitions'
+    );
+  if (typeof fingerprint !== 'string' || !FINGERPRINT_PATTERN.test(fingerprint))
+    throw new ModelError(
+      'Expected "sha256:" followed by 64 lowercase hex digits',
+      'invalid_fingerprint',
+      'fingerprint'
+    );
+  const rules = definitions.rules;
+  fingerprints.set(rules, { parts: definitions.getBaseParts(), rules: [...rules], fingerprint });
 }
 
 function sameItems(first, second) {

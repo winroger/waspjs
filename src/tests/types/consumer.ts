@@ -7,6 +7,7 @@ import {
   RuleIndex,
   Visualizer,
   definitionFingerprint,
+  setDefinitionFingerprint,
   generateRules,
   importAggregation,
   meshFromData,
@@ -123,6 +124,7 @@ export function editProject(json: string): { record: PlacementData; data: Aggreg
 
   const record: PlacementData = aggregation.toPlacementData();
   const fingerprint: string = definitionFingerprint(aggregation);
+  setDefinitionFingerprint(aggregation, fingerprint);
   if (record.definitions.fingerprint !== fingerprint) throw new Error('fingerprint');
   const reloaded: Aggregation = unwrap(
     importAggregation({ format: 'placement', data: record, definitions: aggregation })

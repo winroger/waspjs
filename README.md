@@ -112,6 +112,10 @@ const { value: restored } = importAggregation({
 });
 ```
 
+Hashing a very large catalog takes a moment. If you stored the fingerprint when the
+catalog was published, `setDefinitionFingerprint(catalog, storedFingerprint)` lets
+placement records reuse it instead of hashing again.
+
 A record loads only against definitions with the same fingerprint (`definition_mismatch`
 otherwise) and never reuses IDs; a Full/Light reload continues after the highest placed
 ID. The project wrapper (name, owner, catalog version, prices) belongs to the app.

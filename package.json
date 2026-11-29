@@ -1,6 +1,6 @@
 {
   "name": "webwaspjs",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "type": "module",
   "description": "Load, grow, edit and export Wasp discrete assemblies in JavaScript",
   "main": "dist/index.cjs",

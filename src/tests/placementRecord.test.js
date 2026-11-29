@@ -1,11 +1,12 @@
 /** WaspJS tests — placement records against shared definitions. */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   Aggregation,
   Attribute,
   ModelError,
   Rule,
   definitionFingerprint,
+  setDefinitionFingerprint,
   importAggregation,
 } from '../index.js';
 import { translation } from './helpers/data.js';
@@ -272,5 +273,22 @@ describe('placement record errors', () => {
       value: null,
       diagnostics: [expect.objectContaining({ code: 'unsupported_option', path: 'bogus' })],
     });
+  });
+  it('reuses a stored fingerprint instead of hashing the definitions again', () => {
+    const catalog = boxAssembly();
+    chain(catalog, 3);
+    const stored = definitionFingerprint(catalog);
+    const fresh = boxAssembly();
+    chain(fresh, 3);
+    const hashed = fresh.rules.map((rule) => vi.spyOn(rule, 'toData'));
+    setDefinitionFingerprint(fresh, stored);
+    const record = fresh.toPlacementData();
+    const reloaded = Aggregation.fromPlacementData(record, fresh);
+    for (const spy of hashed) expect(spy).not.toHaveBeenCalled();
+    expect(record.definitions.fingerprint).toBe(stored);
+    expect(reloaded.toData()).toEqual(fresh.toData());
+    setDefinitionFingerprint(fresh, 'sha256:' + '0'.repeat(64));
+    expect(() => Aggregation.fromPlacementData(record, fresh)).toThrow(ModelError);
+    expect(() => setDefinitionFingerprint(fresh, 'md5:abc')).toThrow(ModelError);
   });
 });

@@ -40,6 +40,7 @@ describe('package exports', () => {
         'Visualizer',
         'checkMeshesIntersection',
         'definitionFingerprint',
+        'setDefinitionFingerprint',
         'generateRules',
         'importAggregation',
         'meshFromData',
