@@ -48,7 +48,7 @@ describe('checked explicit aggregation import', () => {
     }
   );
   it.each([0, 1, 'false', [], {}])(
-    'rejects malformed checked rule flag %j without coercing legacy readers',
+    'rejects malformed checked rule flag %j without coercing it',
     (active) => {
       const raw = source().toData();
       raw.rules[0].active = active;
@@ -58,7 +58,7 @@ describe('checked explicit aggregation import', () => {
       expect(errors(result)).toContainEqual(
         expect.objectContaining({ code: 'invalid_active', path: 'data.rules[0].active' })
       );
-      expect(Rule.fromData(raw.rules[0]).active).toEqual(active);
+      expect(() => Rule.fromData(raw.rules[0])).toThrow(/boolean active/);
       expect(raw).toEqual(before);
     }
   );

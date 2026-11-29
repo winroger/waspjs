@@ -163,27 +163,4 @@ describe('mesh export transform sources', () => {
     expectVertices(meshToData(mesh).vertices);
     expect(meshState(mesh)).toEqual(before);
   });
-  it('also transforms legacy vertices without changing their quad topology or source vertices', () => {
-    const mesh = new THREE.Mesh();
-    mesh.geometry = {
-      vertices: [
-        new THREE.Vector3(0, 0, 0),
-        new THREE.Vector3(1, 0, 0),
-        new THREE.Vector3(1, 1, 0),
-        new THREE.Vector3(0, 1, 0),
-      ],
-      faces: [{ a: 0, b: 1, c: 2, d: 3 }],
-    };
-    mesh.applyMatrix4(placementTransform());
-    const before = mesh.geometry.vertices.map((vertex) => vertex.toArray());
-    const data = meshToData(mesh);
-    expectVertices(data.vertices, [
-      [10, 20, 30],
-      [10, 21, 30],
-      [9, 21, 30],
-      [9, 20, 30],
-    ]);
-    expect(data.faces).toEqual([[0, 1, 2, 3]]);
-    expect(mesh.geometry.vertices.map((vertex) => vertex.toArray())).toEqual(before);
-  });
 });

@@ -1,8 +1,4 @@
-/**
- * WaspJS — minimal Z-up Three.js browser viewer.
- * JS-specific host layer; requires DOM/WebGL and is not a GH core class.
- */
-
+/** WaspJS — minimal Z-up Three.js browser viewer; requires DOM and WebGL. */
 import * as THREE from 'three';
 import * as CameraControlsModule from 'camera-controls';
 
@@ -14,16 +10,12 @@ const CameraControls = CameraControlsModule.default?.default?.install
 
 CameraControls.install({ THREE });
 
+// A CSS selector or an element; null when nothing is found.
 function resolveElement(target) {
-  if (typeof target === 'string') {
-    return document.querySelector(target);
-  }
-  return target ?? null;
+  return typeof target === 'string' ? document.querySelector(target) : (target ?? null);
 }
 
-/**
- * Minimal Three.js scene wrapper for rendering aggregated parts.
- */
+/** Minimal Three.js scene wrapper for rendering aggregated parts. */
 export class Visualizer {
   /**
    * Create a Z-up browser scene and start its animation/resize lifecycle.
@@ -43,11 +35,9 @@ export class Visualizer {
       throw new Error('Visualizer parent container element not found.');
     }
 
-    this.width = Math.max(this.parentContainer.clientWidth || this.container.clientWidth || 1, 1);
-    this.height = Math.max(
-      this.parentContainer.clientHeight || this.container.clientHeight || 1,
-      1
-    );
+    const { width, height } = containerSize(this.parentContainer, this.container);
+    this.width = width;
+    this.height = height;
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(75, this.width / this.height, 0.1, 5000);
@@ -55,7 +45,7 @@ export class Visualizer {
     this.camera.position.set(250, 150, 100);
 
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    this.renderer.setClearColor(0x000000, 0); // Transparent background
+    this.renderer.setClearColor(0x000000, 0);
     this.renderer.setSize(this.width, this.height);
     this.renderer.setPixelRatio(window.devicePixelRatio);
     this.container.appendChild(this.renderer.domElement);
@@ -80,29 +70,23 @@ export class Visualizer {
    * @returns {void}
    */
   initLights() {
-    const directionalLight = new THREE.DirectionalLight(0xffffff, 5);
-    directionalLight.position.set(30, 30, -30);
-    this.scene.add(directionalLight);
-
-    const directionalLight2 = new THREE.DirectionalLight(0xffffff, 1);
-    directionalLight2.position.set(30, 30, 30);
-    this.scene.add(directionalLight2);
-
-    const ambientLight = new THREE.AmbientLight(0xffffff, 1);
-    this.scene.add(ambientLight);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 5);
+    keyLight.position.set(30, 30, -30);
+    const fillLight = new THREE.DirectionalLight(0xffffff, 1);
+    fillLight.position.set(30, 30, 30);
+    this.scene.add(keyLight, fillLight, new THREE.AmbientLight(0xffffff, 1));
   }
 
   /**
-   * Add grid and axis helpers using the existing viewer orientation.
+   * Add grid and axis helpers, rotated from the Three.js Y-up helpers into the Z-up view.
    * @returns {void}
    */
   addAxesHelper() {
     const gridHelper = new THREE.GridHelper(100, 9);
-    gridHelper.rotation.x = Math.PI / 2; // Rotate by 90 degrees on the x-axis
-    const axesHelper = new THREE.AxesHelper(10); // Adjust the size as needed
+    gridHelper.rotation.x = Math.PI / 2;
+    const axesHelper = new THREE.AxesHelper(10);
     axesHelper.rotation.x = Math.PI / 2;
-    this.scene.add(gridHelper);
-    this.scene.add(axesHelper);
+    this.scene.add(gridHelper, axesHelper);
   }
 
   /**
@@ -126,20 +110,13 @@ export class Visualizer {
   onWindowResize() {
     if (!this.camera || !this.renderer || !this.parentContainer || !this.container) return;
 
-    const newWidth = Math.max(
-      this.parentContainer.clientWidth || this.container.clientWidth || 1,
-      1
-    );
-    const newHeight = Math.max(
-      this.parentContainer.clientHeight || this.container.clientHeight || 1,
-      1
-    );
-    this.camera.aspect = newWidth / newHeight;
+    const { width, height } = containerSize(this.parentContainer, this.container);
+    this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(newWidth, newHeight);
-    this.renderer.setPixelRatio(window.devicePixelRatio); // Ensure pixel ratio is updated on resize
-    this.container.style.width = `${newWidth}px`;
-    this.container.style.height = `${newHeight}px`;
+    this.renderer.setSize(width, height);
+    this.renderer.setPixelRatio(window.devicePixelRatio);
+    this.container.style.width = `${width}px`;
+    this.container.style.height = `${height}px`;
   }
 
   /**
@@ -181,4 +158,12 @@ export class Visualizer {
     this.cameraControls?.dispose?.();
     this.renderer?.dispose?.();
   }
+}
+
+// Sizing-element size in CSS pixels, falling back to the container, at least 1×1.
+function containerSize(parentContainer, container) {
+  return {
+    width: Math.max(parentContainer.clientWidth || container.clientWidth || 1, 1),
+    height: Math.max(parentContainer.clientHeight || container.clientHeight || 1, 1),
+  };
 }

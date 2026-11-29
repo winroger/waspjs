@@ -1,7 +1,7 @@
 /** Kept GH records and collider reports during staged assembly edits. */
 import { describe, expect, it } from 'vitest';
 import { BoxGeometry, Mesh, Vector3 } from 'three';
-import { Collider, Part } from '../index.js';
+import { Attribute, Collider, Part } from '../index.js';
 import { definition, fixture, chain, translation, state, roundtrip } from './helpers/editing.js';
 
 // A kept AdvancedPart record whose additional collider box sits at (0, 3, 0) in base coordinates.
@@ -49,9 +49,9 @@ describe('kept model records during staged edits', () => {
       connections: [a.parts.A.connections[0].toData()],
       conn_mask: [1],
     };
-    a.getParts()[1].attributes = [globalThis.structuredClone(smart)];
+    a.getParts()[1].attributes = [Attribute.fromData(smart)];
     expect(a.transformComponents([1], translation(5)).value).not.toBeNull();
-    const moved = a.getParts()[1].attributes[0];
+    const moved = a.getParts()[1].attributes[0].toData();
     expect(moved).toEqual({
       ...smart,
       values: [{ ...smart.values[0], value: moved.values[0].value }],

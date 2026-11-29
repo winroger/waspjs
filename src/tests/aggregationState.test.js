@@ -80,8 +80,17 @@ describe('GH Graph counterpart', () => {
     expect(g.getNodes()).toEqual(expected.nodes);
     expect(g.getEdges()).toEqual(expected.edges);
     expect(g.getEdges(false)).toEqual(expected.grouped);
-    expect(g.getEdgesAttributes()).toEqual(expected.attributes);
-    expect(g.getEdgesAttributes(false)).toEqual(expected.grouped_attributes);
+    // Runtime edges are camelCase; the wire keys are conn_start/conn_end.
+    const runtime = (edge) => ({
+      start: edge.start,
+      end: edge.end,
+      connStart: edge.conn_start,
+      connEnd: edge.conn_end,
+    });
+    expect(g.getEdgesAttributes()).toEqual(expected.attributes.map(runtime));
+    expect(g.getEdgesAttributes(false)).toEqual(
+      expected.grouped_attributes.map((group) => group.map(runtime))
+    );
     expect(g.countEdges()).toBe(expected.count);
     g.addEdge(0, 1, 9, 9);
     g.removeNode(1);
@@ -117,7 +126,7 @@ describe('GH Graph counterpart', () => {
     a.aggregatedParts[0].connections.push(a.aggregatedParts[0].connections[0].copy());
     const g = Graph.fromAggregation(a);
     expect(g.countEdges()).toBe(2);
-    expect(g.graphDictionary[0][1].conn_start).toBe(0);
+    expect(g.graphDictionary[0][1].connStart).toBe(0);
   });
   it('does not alias inputs, exported snapshots or queried edge attributes', () => {
     const raw = clone(reference.full.graph);
@@ -126,8 +135,20 @@ describe('GH Graph counterpart', () => {
     raw[0][1].metadata.label = 'input changed';
     const output = g.toData();
     output[0][1].metadata.label = 'output changed';
-    g.getEdgesAttributes()[0].metadata.label = 'query changed';
+    g.getEdgesAttributes()[0].connStart = 9;
     expect(g.toData()[0][1].metadata.label).toBe('keep');
+    expect(g.toData()[0][1].conn_start).toBe(raw[0][1].conn_start);
+  });
+  it('copies nodes, edges and kept edge keys independently', () => {
+    const raw = clone(reference.full.graph);
+    raw[0][1].metadata = { label: 'keep' };
+    const g = Graph.fromData(raw);
+    const copy = g.copy();
+    expect(copy.toData()).toEqual(g.toData());
+    copy.addEdge(0, 2, 1, 1);
+    copy.graphDictionary[0][1].connEnd = 7;
+    copy.removeNode(2);
+    expect(g.toData()).toEqual(raw);
   });
   it('supports arbitrary string IDs, including object-property names', () => {
     const g = new Graph();

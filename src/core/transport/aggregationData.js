@@ -76,8 +76,8 @@ export function assertAggregationState(aggregation) {
         !Number.isInteger(part.connToParent) ||
         !part.connections[part.connToParent] ||
         !edge ||
-        edge.conn_start !== part.connOnParent ||
-        edge.conn_end !== part.connToParent
+        edge.connStart !== part.connOnParent ||
+        edge.connEnd !== part.connToParent
       ) {
         throw new ModelError(`Invalid parent/connection/graph for ${part.id}`);
       }
@@ -105,8 +105,8 @@ export function assertAggregationState(aggregation) {
     if (!byId.has(node)) throw new ModelError(`Graph references unknown part ${node}`);
     for (const edge of Object.values(neighbours)) {
       if (
-        !byId.get(String(edge.end))?.connections[edge.conn_end] ||
-        !byId.get(String(edge.start))?.connections[edge.conn_start]
+        !byId.get(String(edge.end))?.connections[edge.connEnd] ||
+        !byId.get(String(edge.start))?.connections[edge.connStart]
       ) {
         throw new ModelError('Graph references unknown part or connection');
       }

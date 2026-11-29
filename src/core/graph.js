@@ -1,64 +1,82 @@
-/**
- * WaspJS — directed aggregation graph.
- * Upstream module: src/wasp/core/graph.py. DisCo is outside the port scope.
- */
+/** WaspJS — directed aggregation graph. GH counterpart: core/graph.py. */
 import { ModelError } from '../contracts/results.js';
+import { isRecord, splitRecord } from './transport/records.js';
 
-// ==================== Graph ====================
+/** Wire keys of a serialized edge; other edge keys are kept in Graph `_extraData`. @internal */
+export const EDGE_KEYS = new Set(['start', 'end', 'conn_start', 'conn_end']);
 
-/** Stores part IDs and directed edges with their two connection IDs. */
+/**
+ * Stores part IDs and directed edges with their two connection indices.
+ * `graphDictionary` is GH graph_dict: node ID → neighbour ID → runtime edge
+ * `{ start, end, connStart, connEnd }`. Wire edges use conn_start/conn_end.
+ */
 export class Graph {
-  /**
-   * Create an empty adjacency dictionary; graph-attribute support remains reserved.
-   */
+  /** Create an empty adjacency dictionary. */
   constructor() {
+    /** @type {Record<string, Record<string, import('../types/index.js').GraphEdge>>} */
     this.graphDictionary = {};
-    // Reserved in GH; attribute-driven graph operations are not implemented.
-    this.nodesAttributes = {};
-    this.edgesAttributes = {};
+    /** @internal Unknown wire edge keys by start and end node ID, written back unchanged. */
+    this._extraData = {};
   }
 
   /**
    * Read a GH adjacency dictionary without sharing its JSON objects.
    * @param {Record<string, Record<string, import('../types/index.js').GraphEdgeData>>} data
    * @returns {Graph}
+   * @throws {ModelError} The dictionary, a neighbour record or an edge is malformed
    */
   static fromData(data) {
-    if (!data || typeof data !== 'object' || Array.isArray(data)) {
-      throw new ModelError('Graph must be an adjacency dictionary');
-    }
+    if (!isRecord(data)) throw new ModelError('Graph must be an adjacency dictionary');
     const graph = new Graph();
     for (const [node, neighbours] of Object.entries(data)) {
-      if (!neighbours || typeof neighbours !== 'object' || Array.isArray(neighbours)) {
-        throw new ModelError(`Invalid graph neighbours for ${node}`);
-      }
+      if (!isRecord(neighbours)) throw new ModelError(`Invalid graph neighbours for ${node}`);
       graph.addNode(node);
-      for (const [end, edge] of Object.entries(neighbours)) {
+      for (const [end, edgeData] of Object.entries(neighbours)) {
+        const { known, extra } = splitRecord(edgeData, EDGE_KEYS, 'graph edge');
         if (
-          !edge ||
-          String(edge.start) !== node ||
-          String(edge.end) !== end ||
-          !Number.isInteger(edge.conn_start) ||
-          !Number.isInteger(edge.conn_end)
+          String(known.start) !== node ||
+          String(known.end) !== end ||
+          !Number.isInteger(known.conn_start) ||
+          !Number.isInteger(known.conn_end)
         ) {
           throw new ModelError(`Invalid graph edge ${node} -> ${end}`);
         }
-        Object.defineProperty(graph.graphDictionary[node], end, {
-          value: globalThis.structuredClone(edge),
-          enumerable: true,
-          writable: true,
-          configurable: true,
+        setOwn(graph.graphDictionary[node], end, {
+          start: known.start,
+          end: known.end,
+          connStart: known.conn_start,
+          connEnd: known.conn_end,
         });
+        if (Object.keys(extra).length) setOwn(edgeExtras(graph, node), end, extra);
       }
     }
     return graph;
   }
 
-  /** @param {boolean} [useAttributes=false] Reserved GH feature. @returns {Object} */
+  /**
+   * Serialize an independent snapshot of the adjacency dictionary.
+   * GH-Wasp difference: GH returns its live dictionary.
+   * @param {boolean} [useAttributes=false] GH graph attributes; not implemented
+   * @returns {Record<string, Record<string, import('../types/index.js').GraphEdgeData>>}
+   * @throws {ModelError} useAttributes is true
+   */
   toData(useAttributes = false) {
     if (useAttributes) throw new ModelError('Graph attribute export is not implemented');
-    // GH-Wasp difference: export a snapshot rather than its live dictionary.
-    return globalThis.structuredClone(this.graphDictionary);
+    const data = {};
+    for (const [node, neighbours] of Object.entries(this.graphDictionary)) {
+      const nodeExtras = ownValue(this._extraData, node) ?? {};
+      setOwn(data, node, {});
+      for (const [end, edge] of Object.entries(neighbours)) {
+        setOwn(data[node], end, {
+          ...globalThis.structuredClone(ownValue(nodeExtras, end) ?? {}),
+          start: edge.start,
+          end: edge.end,
+          conn_start: edge.connStart,
+          conn_end: edge.connEnd,
+        });
+      }
+    }
+    return data;
   }
 
   /**
@@ -66,10 +84,11 @@ export class Graph {
    * not plane normals; sequence mode returns the aggregation's live graph.
    * @param {import('./aggregation.js').Aggregation} aggregation
    * @param {boolean} [fullGraph=true]
-   * @param {number} [tolerance=0.002] In model units; pinned GH global default.
+   * @param {number} [tolerance=0.002] In model units; pinned GH global default
    * @param {boolean} [filterByRules=false]
    * @param {import('./rule.js').Rule[]} [customRules=[]]
    * @returns {Graph}
+   * @throws {ModelError} The tolerance is negative or non-finite
    */
   static fromAggregation(
     aggregation,
@@ -90,9 +109,9 @@ export class Graph {
           other.id !== part.id &&
           part.center.distanceTo(other.center) < part.dim + other.dim + tolerance
       );
-      for (const [i, connection] of part.connections.entries()) {
+      for (const [index, connection] of part.connections.entries()) {
         for (const other of neighbours) {
-          for (const [j, otherConnection] of other.connections.entries()) {
+          for (const [otherIndex, otherConnection] of other.connections.entries()) {
             if (connection.plane.origin.distanceTo(otherConnection.plane.origin) >= tolerance)
               continue;
             if (
@@ -100,13 +119,13 @@ export class Graph {
               !rules.some(
                 (rule) =>
                   rule.partA === part.name &&
-                  rule.connectionA === i &&
+                  rule.connectionA === index &&
                   rule.partB === other.name &&
-                  rule.connectionB === j
+                  rule.connectionB === otherIndex
               )
             )
               continue;
-            graph.addEdge(part.id, other.id, i, j);
+            graph.addEdge(part.id, other.id, index, otherIndex);
           }
         }
       }
@@ -114,20 +133,29 @@ export class Graph {
     return graph;
   }
 
+  /**
+   * Deep copy of the nodes, edges and kept edge keys.
+   * @returns {Graph}
+   */
+  copy() {
+    const graph = new Graph();
+    for (const [node, neighbours] of Object.entries(this.graphDictionary)) {
+      graph.addNode(node);
+      for (const [end, edge] of Object.entries(neighbours))
+        setOwn(graph.graphDictionary[node], end, { ...edge });
+    }
+    for (const [node, extras] of Object.entries(this._extraData))
+      setOwn(graph._extraData, node, globalThis.structuredClone(extras));
+    return graph;
+  }
+
   /** @param {number|string} id @returns {void} */
   addNode(id) {
-    if (!Object.hasOwn(this.graphDictionary, id)) {
-      Object.defineProperty(this.graphDictionary, id, {
-        value: {},
-        enumerable: true,
-        writable: true,
-        configurable: true,
-      });
-    }
+    if (!Object.hasOwn(this.graphDictionary, id)) setOwn(this.graphDictionary, id, {});
   }
 
   /**
-   * Add a directed edge; an existing pair retains its original attributes.
+   * Add a directed edge; an existing pair keeps its original connections.
    * @param {number|string} startId
    * @param {number|string} endId
    * @param {number} startConnection
@@ -137,19 +165,21 @@ export class Graph {
   addEdge(startId, endId, startConnection, endConnection) {
     this.addNode(startId);
     if (!Object.hasOwn(this.graphDictionary[startId], endId)) {
-      Object.defineProperty(this.graphDictionary[startId], endId, {
-        value: { start: startId, end: endId, conn_start: startConnection, conn_end: endConnection },
-        enumerable: true,
-        writable: true,
-        configurable: true,
+      setOwn(this.graphDictionary[startId], endId, {
+        start: startId,
+        end: endId,
+        connStart: startConnection,
+        connEnd: endConnection,
       });
     }
   }
 
   /** @param {number|string} id @returns {void} */
   removeNode(id) {
-    delete this.graphDictionary[id];
-    for (const neighbours of Object.values(this.graphDictionary)) delete neighbours[id];
+    for (const dictionary of [this.graphDictionary, this._extraData]) {
+      delete dictionary[id];
+      for (const neighbours of Object.values(dictionary)) delete neighbours[id];
+    }
   }
 
   /** @returns {number} Directed edge count, as in GH. */
@@ -175,11 +205,33 @@ export class Graph {
     return flatten ? groups.flat() : groups;
   }
 
-  /** @param {boolean} [flatten=true] @returns {Array} Edge snapshots, optionally grouped per node. */
+  /**
+   * @param {boolean} [flatten=true]
+   * @returns {Array} Runtime edge copies `{ start, end, connStart, connEnd }`, optionally grouped per node
+   */
   getEdgesAttributes(flatten = true) {
     const groups = Object.values(this.graphDictionary).map((neighbours) =>
-      globalThis.structuredClone(Object.values(neighbours))
+      Object.values(neighbours).map((edge) => ({ ...edge }))
     );
     return flatten ? groups.flat() : groups;
   }
+}
+
+// Own data properties, so node IDs such as "__proto__" stay ordinary keys.
+function setOwn(target, key, value) {
+  Object.defineProperty(target, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
+}
+
+function ownValue(target, key) {
+  return Object.hasOwn(target, key) ? target[key] : undefined;
+}
+
+function edgeExtras(graph, node) {
+  if (!Object.hasOwn(graph._extraData, node)) setOwn(graph._extraData, node, {});
+  return graph._extraData[node];
 }

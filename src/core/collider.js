@@ -1,24 +1,29 @@
-/**
- * WaspJS — Collider class and surface collision checks.
- * Upstream module: src/wasp/core/colliders.py
- */
-import { copyMesh } from './geometry/meshes.js';
-import { meshFromData, meshToData } from './transport/meshData.js';
-import { checkMeshesIntersection, checkMeshLineIntersection } from './geometry/collision.js';
+/** WaspJS — Collider meshes and surface collision checks. GH counterpart: core/colliders.py. */
+import { ModelError } from '../contracts/results.js';
 import { Connection } from './connection.js';
+import { checkMeshesIntersection, checkMeshLineIntersection } from './geometry/collision.js';
+import { copyMesh, transformMesh } from './geometry/meshes.js';
+import { meshFromData, meshToData } from './transport/meshData.js';
+import { integerFromData, readNested, splitRecord } from './transport/records.js';
 
-// ==================== Collider ====================
+/** Wire keys read by Collider.fromData; other keys are kept in `_extraData`. @internal */
+export const KNOWN_KEYS = new Set([
+  'geometry',
+  'multiple',
+  'check_all',
+  'connections',
+  'valid_connections',
+]);
 
-/**
- * Stores composite collision meshes or alternative free-space variants.
- */
+/** Stores composite collision meshes or alternative free-space variants. */
 export class Collider {
   /**
+   * Keep the supplied meshes and Connections; copy the valid index list.
    * @param {Array<import('three').Mesh>} geometry
-   * @param {boolean} [multiple=false]
-   * @param {boolean} [checkAll=false]
-   * @param {Connection[]} [connections=[]]
-   * @param {number[]} [validConnections=[]]
+   * @param {boolean} [multiple=false] Alternative variants rather than one composite obstacle
+   * @param {boolean} [checkAll=false] Enumerate every free variant instead of stopping at the first
+   * @param {Connection[]} [connections=[]] One per variant when multiple
+   * @param {number[]} [validConnections=[]] Free variant indices, not Connection.id values
    */
   constructor(
     geometry,
@@ -31,79 +36,83 @@ export class Collider {
     this.multiple = multiple;
     this.checkAll = checkAll;
     this.connections = connections;
-
-    this.facesCount = 0;
-    for (const mesh of this.geometry) {
-      const geo = mesh.geometry;
-      // JS host representation: JSON quads have already become triangles.
-      this.facesCount += geo.isBufferGeometry
-        ? Math.floor((geo.index?.count ?? geo.getAttribute('position')?.count ?? 0) / 3)
-        : geo.faces.length;
-    }
-
-    this.validConnections = validConnections;
-
-    this.setConnections = false;
-    if (this.connections.length === this.geometry.length && this.multiple) {
-      this.setConnections = true;
-    }
+    // JSON quads are already triangles in the BufferGeometry representation.
+    this.facesCount = geometry.reduce((count, mesh) => {
+      const source = mesh.geometry;
+      const vertexCount = source.index?.count ?? source.getAttribute('position')?.count ?? 0;
+      return count + Math.floor(vertexCount / 3);
+    }, 0);
+    this.validConnections = [...validConnections];
+    this.setConnections = Boolean(this.multiple) && connections.length === geometry.length;
+    /** @internal Unknown record keys, written back unchanged. */
+    this._extraData = {};
   }
 
   /**
    * Reconstruct collider meshes and connections from model-coordinate JSON.
    * @param {import('../types/index.js').ColliderData} data
    * @returns {Collider}
+   * @throws {ModelError} A list, flag, mesh, connection or index is malformed
    */
   static fromData(data) {
-    const geometry = data.geometry.map(meshFromData);
-    const multiple = data.multiple;
-    const checkAll = data.check_all;
-    const connections = data.connections.map(Connection.fromData);
-    const validConnections = data.valid_connections.map((vc) => parseInt(vc, 10));
-    return new Collider(geometry, multiple, checkAll, connections, validConnections);
+    const { known, extra } = splitRecord(data, KNOWN_KEYS, 'Collider');
+    for (const key of ['geometry', 'connections', 'valid_connections']) {
+      if (!Array.isArray(known[key])) {
+        throw new ModelError(`Expected a ${key} array`, 'invalid_collider', key);
+      }
+    }
+    for (const key of ['multiple', 'check_all']) {
+      if (known[key] !== undefined && typeof known[key] !== 'boolean') {
+        throw new ModelError('Expected a boolean', 'invalid_flag', key);
+      }
+    }
+    const collider = new Collider(
+      known.geometry.map((mesh, i) => readNested(`geometry[${i}]`, () => meshFromData(mesh))),
+      known.multiple,
+      known.check_all,
+      known.connections.map((connection, i) =>
+        readNested(`connections[${i}]`, () => Connection.fromData(connection))
+      ),
+      known.valid_connections.map((index, i) => integerFromData(index, `valid_connections[${i}]`))
+    );
+    collider._extraData = extra;
+    return collider;
   }
 
   /**
-   * Serialize model-space meshes and connections. valid_connections retains its
-   * runtime array reference; clone the result if editing that list independently.
+   * Serialize model-space meshes and connections as an independent snapshot.
    * @returns {import('../types/index.js').ColliderData}
    */
   toData() {
     return {
+      ...globalThis.structuredClone(this._extraData),
       geometry: this.geometry.map(meshToData),
       multiple: this.multiple,
       check_all: this.checkAll,
-      connections: this.connections.map((conn) => conn.toData()),
-      valid_connections: this.validConnections,
+      connections: this.connections.map((connection) => connection.toData()),
+      valid_connections: [...this.validConnections],
     };
   }
 
   /**
    * Transform independent mesh copies, matching GH Collider.transform.
-   * @param {import('three').Matrix4} trans
-   * @param {boolean} [transformConnections=false]
-   * @param {boolean} [maintainValid=false]
+   * @param {import('three').Matrix4} matrix
+   * @param {boolean} [transformConnections=false] Otherwise the result has no connections
+   * @param {boolean} [maintainValid=false] Otherwise validConnections starts empty
    * @returns {Collider}
    */
-  transform(trans, transformConnections = false, maintainValid = false) {
-    const geometryTrans = this.geometry.map((geo) => {
-      const geoTrans = copyMesh(geo);
-      geoTrans.applyMatrix4(trans);
-      return geoTrans;
-    });
-
-    let connectionsTrans = [];
-    if (transformConnections) {
-      connectionsTrans = this.connections.map((conn) => conn.transform(trans));
-    }
-
-    if (maintainValid) {
-      return new Collider(geometryTrans, this.multiple, this.checkAll, connectionsTrans, [
-        ...this.validConnections,
-      ]);
-    } else {
-      return new Collider(geometryTrans, this.multiple, this.checkAll, connectionsTrans);
-    }
+  transform(matrix, transformConnections = false, maintainValid = false) {
+    const collider = new Collider(
+      this.geometry.map((mesh) => transformMesh(mesh, matrix)),
+      this.multiple,
+      this.checkAll,
+      transformConnections
+        ? this.connections.map((connection) => connection.transform(matrix))
+        : [],
+      maintainValid ? this.validConnections : []
+    );
+    collider._extraData = globalThis.structuredClone(this._extraData);
+    return collider;
   }
 
   /**
@@ -111,125 +120,73 @@ export class Collider {
    * @returns {Collider}
    */
   copy() {
-    const geometryCopy = this.geometry.map(copyMesh);
-    const connectionsCopy = this.connections.map((conn) => conn.copy());
-    const validConnectionsCopy = [...this.validConnections];
-    return new Collider(
-      geometryCopy,
+    const collider = new Collider(
+      this.geometry.map(copyMesh),
       this.multiple,
       this.checkAll,
-      connectionsCopy,
-      validConnectionsCopy
+      this.connections.map((connection) => connection.copy()),
+      this.validConnections
     );
+    collider._extraData = globalThis.structuredClone(this._extraData);
+    return collider;
   }
 
   /**
-   * Test all meshes; multiple=true accepts any free variant and updates its
-   * geometry indices in validConnections when connections are associated.
+   * Test all meshes; multiple=true accepts any free variant and records its
+   * geometry index in validConnections when connections are associated.
    * checkAll controls enumeration, not an AND of variants.
    * @param {Array<{collider: Collider}>} parts
-   * @returns {boolean} True when blocked.
+   * @returns {boolean} True when blocked
    */
   checkCollisionsWithParts(parts) {
-    if (this.multiple) {
-      let validColliders = [];
-      this.validConnections = [];
-      let count = 0;
-      for (let geo of this.geometry) {
-        let validColl = true;
-        for (let part of parts) {
-          for (let otherGeo of part.collider.geometry) {
-            if (checkMeshesIntersection(geo, otherGeo)) {
-              validColl = false;
-              break;
-            }
-          }
-          if (!validColl) break;
-        }
-        validColliders.push(validColl);
-        if (this.setConnections && validColl) {
-          this.validConnections.push(count);
-        }
-        if (validColl && !this.checkAll) break;
-        count++;
-      }
-      return !validColliders.includes(true);
-    } else {
-      for (let geo of this.geometry) {
-        for (let part of parts) {
-          for (let otherGeo of part.collider.geometry) {
-            if (checkMeshesIntersection(geo, otherGeo)) {
-              return true;
-            }
-          }
-        }
-      }
-      return false;
-    }
+    return isBlocked(this, parts, true);
   }
 
   /**
    * Test selected array indices without changing validConnections, as GH does.
    * @param {Array<{collider: Collider}>} parts
-   * @param {number[]} ids Array indices, not Part.id values.
-   * @returns {boolean} True when blocked.
+   * @param {number[]} ids Array indices, not Part.id values
+   * @returns {boolean} True when blocked
    */
   checkCollisionsById(parts, ids) {
-    if (this.multiple) {
-      let validColliders = [];
-      for (let geo of this.geometry) {
-        let validColl = true;
-        for (let id of ids) {
-          for (let otherGeo of parts[id].collider.geometry) {
-            if (checkMeshesIntersection(geo, otherGeo)) {
-              validColl = false;
-              break;
-            }
-          }
-          if (!validColl) break;
-        }
-        validColliders.push(validColl);
-        if (validColl && !this.checkAll) break;
-      }
-      return !validColliders.includes(true);
-    } else {
-      for (let geo of this.geometry) {
-        for (let id of ids) {
-          for (let otherGeo of parts[id].collider.geometry) {
-            if (checkMeshesIntersection(geo, otherGeo)) {
-              return true;
-            }
-          }
-        }
-      }
-      return false;
-    }
+    return isBlocked(
+      this,
+      ids.map((id) => parts[id]),
+      false
+    );
   }
 
   /**
    * Test a finite model-space segment against every collider mesh, as GH MeshLine.
    * Endpoint contacts count; coplanar and zero-length segments do not.
-   * Empty collider lists return false. Invalid endpoints on a queried mesh throw.
+   * Empty collider lists return false.
    * @param {import('three').Line3|import('../types/index.js').SegmentData} line
    * @returns {boolean}
+   * @throws {ModelError} The segment endpoints are missing or non-finite
    */
   checkIntersectionWithLine(line) {
-    for (let geo of this.geometry) {
-      if (checkMeshLineIntersection(geo, line)) {
-        return true;
-      }
-    }
-    return false;
+    return this.geometry.some((mesh) => checkMeshLineIntersection(mesh, line));
   }
+}
 
-  /**
-   * Compatibility limitation: reserved upstream placeholder, always returns false.
-   * This method does not validate or implement global constraints.
-   * @param {unknown} _constraint Ignored
-   * @returns {false}
-   */
-  checkGlobalConstraints(_constraint) {
-    // Placeholder for global constraints check
-    return false;
+/**
+ * Shared GH check_collisions_w_parts/check_collisions_by_id loop. A simple collider
+ * is blocked by any intersection; a multiple collider is blocked only when no
+ * variant is free. With recordValid, free variant indices replace validConnections.
+ */
+function isBlocked(collider, obstacles, recordValid) {
+  const intersects = (mesh) =>
+    obstacles.some((part) =>
+      part.collider.geometry.some((other) => checkMeshesIntersection(mesh, other))
+    );
+  if (!collider.multiple) return collider.geometry.some(intersects);
+  if (recordValid) collider.validConnections = [];
+  let hasFreeVariant = false;
+  for (const [index, mesh] of collider.geometry.entries()) {
+    if (intersects(mesh)) continue;
+    hasFreeVariant = true;
+    if (recordValid && collider.setConnections) collider.validConnections.push(index);
+    if (!collider.checkAll) break;
   }
+  return !hasFreeVariant;
 }

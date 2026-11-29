@@ -1,81 +1,37 @@
-/** WaspJS — Matrix JSON conversion; GH-Wasp transform_to_data/transform_from_data. */
+/** WaspJS — matrix JSON conversion. GH counterpart: utilities.py transform_to_data/transform_from_data. */
 import * as THREE from 'three';
 
+import { ModelError } from '../../contracts/results.js';
+import { isRecord } from './records.js';
+
+// Row-major wire keys M<row><column>; Three.js stores Matrix4 elements column-major.
+const MATRIX_KEYS = [0, 1, 2, 3].flatMap((row) => [0, 1, 2, 3].map((column) => `M${row}${column}`));
+const elementIndex = (key) => Number(key[2]) * 4 + Number(key[1]);
+
 /**
- * Convert a Matrix4 to a plain object representation.
- * GH-Wasp utility counterpart: src/wasp/utilities/utilities.py::transform_to_data.
- * JS adaptation: map Three.js column-major storage to the shared M00..M33 fields.
- * @param {THREE.Matrix4} trans
+ * Convert a Matrix4 to the shared M00..M33 record.
+ * @param {THREE.Matrix4} matrix
  * @returns {import('../../types/index.js').TransformData}
  */
-export function transformToData(trans) {
-  const e = trans.elements; // column-major
-  return {
-    M00: e[0],
-    M01: e[4],
-    M02: e[8],
-    M03: e[12],
-    M10: e[1],
-    M11: e[5],
-    M12: e[9],
-    M13: e[13],
-    M20: e[2],
-    M21: e[6],
-    M22: e[10],
-    M23: e[14],
-    M30: e[3],
-    M31: e[7],
-    M32: e[11],
-    M33: e[15],
-  };
+export function transformToData(matrix) {
+  return Object.fromEntries(MATRIX_KEYS.map((key) => [key, matrix.elements[elementIndex(key)]]));
 }
 
 /**
- * Rebuild a Matrix4 from plain object data.
- * GH-Wasp utility counterpart: src/wasp/utilities/utilities.py::transform_from_data.
- * JS adaptation: Matrix4.set accepts row-ordered arguments and stores columns.
+ * Rebuild a Matrix4 from an M00..M33 record; numeric strings are parsed as in GH.
  * @param {import('../../types/index.js').TransformData} data
  * @returns {THREE.Matrix4}
+ * @throws {ModelError} The record is missing or a component is not a finite number
  */
 export function transformFromData(data) {
-  const m = [
-    parseFloat(data.M00),
-    parseFloat(data.M01),
-    parseFloat(data.M02),
-    parseFloat(data.M03),
-    parseFloat(data.M10),
-    parseFloat(data.M11),
-    parseFloat(data.M12),
-    parseFloat(data.M13),
-    parseFloat(data.M20),
-    parseFloat(data.M21),
-    parseFloat(data.M22),
-    parseFloat(data.M23),
-    parseFloat(data.M30),
-    parseFloat(data.M31),
-    parseFloat(data.M32),
-    parseFloat(data.M33),
-  ];
-
+  if (!isRecord(data)) throw new ModelError('Expected a transform record', 'invalid_transform');
   const matrix = new THREE.Matrix4();
-  matrix.set(
-    m[0],
-    m[1],
-    m[2],
-    m[3],
-    m[4],
-    m[5],
-    m[6],
-    m[7],
-    m[8],
-    m[9],
-    m[10],
-    m[11],
-    m[12],
-    m[13],
-    m[14],
-    m[15]
-  );
-
+  for (const key of MATRIX_KEYS) {
+    const value = parseFloat(data[key]);
+    if (!Number.isFinite(value)) {
+      throw new ModelError('Transform components must be finite numbers', 'invalid_transform', key);
+    }
+    matrix.elements[elementIndex(key)] = value;
+  }
   return matrix;
 }

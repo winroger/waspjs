@@ -13,6 +13,7 @@ import { Collider } from '../core/collider.js';
 import { Rule } from '../core/rule.js';
 import { Aggregation } from '../core/aggregation.js';
 import { planeToPlane } from '../core/geometry/transforms.js';
+import { ModelError } from '../contracts/results.js';
 import { meshToData } from '../core/transport/meshData.js';
 import { transformFromData, transformToData } from '../core/transport/matrixData.js';
 import corpus from './fixtures/gh-plane-cases.json';
@@ -145,7 +146,10 @@ describe('GH-Wasp connection plane convention', () => {
       const source = Plane.fromData(spec);
       const before = frame(source);
       expectNumeric(observations.planes[spec.id].transformed, expected.transformed);
-      source.applyMatrix4onPlane(rigid);
+      source.transform(rigid);
+      expect(frame(source)).toEqual(before);
+      const copy = source.copy();
+      copy.origin.x += 1;
       expect(frame(source)).toEqual(before);
     });
   }
@@ -199,8 +203,11 @@ describe('GH-Wasp connection plane convention', () => {
     expect(() => Plane.fromData({ ...corpus.planes[0], zaxis: [1, 0, 0] })).toThrow(/zaxis/i);
   });
   it('rejects degenerate and non-finite axes', () => {
-    expect(() => Plane.fromData({ ...corpus.planes[0], yaxis: [2, 0, 0] })).toThrow();
-    expect(() => fromXZ({ ...reference.planes.world_xy.plane, zaxis: [0, 0, 0] })).toThrow();
-    expect(() => Plane.fromData({ ...corpus.planes[0], xaxis: [NaN, 0, 0] })).toThrow();
+    expect(() => Plane.fromData({ ...corpus.planes[0], yaxis: [2, 0, 0] })).toThrow(ModelError);
+    expect(() => fromXZ({ ...reference.planes.world_xy.plane, zaxis: [0, 0, 0] })).toThrow(
+      ModelError
+    );
+    expect(() => Plane.fromData({ ...corpus.planes[0], xaxis: [NaN, 0, 0] })).toThrow(ModelError);
+    expect(() => Plane.fromData(null)).toThrow(ModelError);
   });
 });

@@ -15,7 +15,17 @@ import fixture from './fixtures/minimal-part.json';
 const clone = (value) => globalThis.structuredClone(value);
 const translation = () => new THREE.Matrix4().makeTranslation(10, 20, 30);
 const makePart = () =>
-  Part.fromData({ ...clone(fixture), attributes: [{ label: { value: 'base' } }] });
+  Part.fromData({
+    ...clone(fixture),
+    attributes: [
+      {
+        class_type: 'Attribute',
+        name: 'label',
+        transformable: false,
+        values: [{ type: 'Dictionary', valid: true, value: { label: 'base' } }],
+      },
+    ],
+  });
 const meshes = (part) => [part.geo, ...part.collider.geometry];
 const vertices = (mesh) => meshToData(mesh).vertices;
 const array = (attribute) =>
@@ -46,7 +56,7 @@ const partPaths = {
   copy: (source) => source.copy(),
   transform: (source) => source.transform(translation()),
   light_import: (source) => {
-    const data = source.toData(false, false);
+    const data = source.toData(false);
     data.transform = transformToData(translation());
     data.connections = source.connections.map((conn) => conn.transform(translation()).toData());
     return Part.fromData(data, source);
@@ -92,7 +102,7 @@ describe('Part mesh ownership', () => {
       const expectedConnection = source.connections[0].transform(trans).toData();
       expect(result.connections[0].toData()).toEqual(expectedConnection);
       expect(result.attributes).toEqual(source.attributes);
-      result.attributes[0].label.value = 'changed';
+      result.attributes[0].values[0].value.label = 'changed';
       expect(source.toData()).toEqual(before);
     });
   }
