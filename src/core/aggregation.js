@@ -4,6 +4,7 @@ import { placementBlocked } from './geometry/placementCollision.js';
 import { planeToPlane } from './geometry/transforms.js';
 import { Graph } from './graph.js';
 import { readAggregation, writeAggregation } from './transport/aggregationModel.js';
+import { readPlacementData, writePlacementData } from './transport/placementData.js';
 import { attempt } from './aggregationResults.js';
 import {
   connectParts,
@@ -60,6 +61,8 @@ export class Aggregation {
     this.removedParts = [];
     /** @internal Unknown record keys, including field and catalog, written back unchanged. */
     this._extraData = {};
+    /** @internal Unknown placement-record keys, written back by toPlacementData. */
+    this._placementExtraData = {};
     this.randomSeed = randomSeed === null ? Date.now() : randomSeed;
     this.randomFn = createRandom(this.randomSeed);
     /** @type {Set<string>|null} When non-null, only these part names may be placed randomly. */
@@ -90,6 +93,54 @@ export class Aggregation {
    */
   toData(includeAggrGeo = true) {
     return writeAggregation(this, includeAggrGeo);
+  }
+
+  /**
+   * Rebuild a project from a compact placement record (toPlacementData) and the
+   * definitions it was saved against. Placed Parts are the named base definitions
+   * transformed to their stored poses; geometry, colliders and connection frames are
+   * derived, attributes too unless the record stores them. IDs, parent joints, open
+   * slots and the ID allocator (next_id) are restored, so new Parts never reuse an
+   * ID. Unknown top-level record keys are kept for toPlacementData; unknown
+   * Part-entry keys are dropped. The random cursor is not restored: growth after a
+   * reload restarts the sequence of rnd_seed. JS-specific format, not a GH reader.
+   *
+   * The result shares the definitions' base Part objects and rules array, as the
+   * constructor keeps them, and copies their kept dataset records (field, catalog,
+   * global_constraints and unknown keys). Load the definitions once, for example
+   * with Aggregation.fromData on a catalog file, and reuse them for every record:
+   * their fingerprint is computed once and cached. Placed Parts of the definitions
+   * Aggregation are ignored.
+   * @param {import('../types/index.js').PlacementData} record
+   * @param {Aggregation} definitions Aggregation holding the base Parts and rules
+   * @returns {Aggregation}
+   * @throws {ModelError} unsupported_format for another format or version;
+   *   definition_mismatch when the record's fingerprint differs from
+   *   definitionFingerprint(definitions); missing_base, with the path of the first
+   *   entry and every missing name in the message, when entries name Parts the
+   *   definitions lack; other codes for malformed fields, a next_id that would reuse
+   *   an ID, or an inconsistent placed state
+   */
+  static fromPlacementData(record, definitions) {
+    return readPlacementData(Aggregation, record, definitions);
+  }
+
+  /**
+   * Serialize the placed state as a compact placement record that refers to the
+   * base Parts and rules by definitionFingerprint(this) instead of embedding them.
+   * Parts are listed in sequence order with ID, base name, cumulative transform,
+   * parent joint and open slots. children and attributes are written only when they
+   * differ from what fromPlacementData derives (sequence-order children, base
+   * attributes placed at the pose), and graph only when it differs from the
+   * sequence graph. Full/Light toData output is unchanged by this format.
+   * Compatibility limitation: a placed Part's dim, field and kept record keys come
+   * from its base definition on reload; geometry and frames of Parts moved after
+   * placement are re-derived from the stored pose and can differ in the last bits.
+   * @returns {import('../types/index.js').PlacementData} Independent JSON record
+   * @throws {ModelError} missing_base when a placed Part has no base definition
+   */
+  toPlacementData() {
+    return writePlacementData(this);
   }
 
   /**
