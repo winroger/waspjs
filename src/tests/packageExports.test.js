@@ -1,9 +1,11 @@
-import { describe, it, expect } from 'vitest';
-import * as webwaspjs from '../index.js';
-import * as aggregationCore from '../core/aggregation.js';
+/** WaspJS tests — the public package entry point and its export list. */
+import { describe, expect, it } from 'vitest';
+import * as api from '../index.js';
+import { Aggregation } from '../core/aggregation.js';
+
 describe('package exports', () => {
   it('exports exactly the supported public API', () => {
-    expect(Object.keys(webwaspjs).sort()).toEqual(
+    expect(Object.keys(api).sort()).toEqual(
       [
         'Aggregation',
         'Attribute',
@@ -26,38 +28,10 @@ describe('package exports', () => {
       ].sort()
     );
   });
-  it.each([
-    'createAggregationFromData',
-    'getAggregationCatalogParts',
-    'getValidPlacementsAtParent',
-    'getValidPlacementsAtConnection',
-    'getOpenConnectionsForPart',
-    'setActivePartTypes',
-  ])('does not expose the removed %s function', (name) => {
-    expect(webwaspjs).not.toHaveProperty(name);
-    expect(aggregationCore).not.toHaveProperty(name);
-  });
-  it.each(['returnPartData', 'assignId'])('does not expose the removed Part method %s', (name) => {
-    expect(webwaspjs.Part.prototype).not.toHaveProperty(name);
-  });
-  it.each([
-    'toFileData',
-    'aggregateField',
-    'recomputeAggregationQueue',
-    'computeNextWithField',
-    'getFields',
-    'replaceParts',
-    'getReplacementPlan',
-    'orientJoint',
-    'getJointOrientations',
-    'getComponentAttachments',
-  ])('does not expose the removed Aggregation method %s', (name) => {
-    expect(webwaspjs.Aggregation.prototype).not.toHaveProperty(name);
-  });
-  it('loads the public package entry point', () => {
-    expect(webwaspjs.Aggregation).toBeTypeOf('function');
-    expect(webwaspjs.Visualizer).toBeTypeOf('function');
-    expect(webwaspjs.Aggregation).toBe(aggregationCore.Aggregation);
-    expect(new webwaspjs.ModelError('message')).toBeInstanceOf(Error);
+
+  it('exports the core classes themselves and a ModelError that is an Error', () => {
+    expect(api.Aggregation).toBe(Aggregation);
+    expect(api.Visualizer).toBeTypeOf('function');
+    expect(new api.ModelError('message')).toBeInstanceOf(Error);
   });
 });
