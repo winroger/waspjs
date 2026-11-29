@@ -1,5 +1,7 @@
 /** WaspJS — Connection frames and rule-table assignment. GH counterpart: core/connection.py. */
+import { ModelError } from '../contracts/results.js';
 import { Plane } from './plane.js';
+import { RuleIndex } from './ruleIndex.js';
 import { integerFromData, readNested, splitRecord } from './transport/records.js';
 
 /** Wire keys read by Connection.fromData; other keys are kept in `_extraData`. @internal */
@@ -36,10 +38,12 @@ export class Connection {
    * Read a connection frame. A null ID is kept; Part assigns sequential IDs anyway.
    * @param {import('../types/index.js').ConnectionData} data
    * @returns {Connection}
-   * @throws {import('../contracts/results.js').ModelError} The record, its plane or its ID is malformed
+   * @throws {ModelError} The record, its plane, type or ID is malformed
    */
   static fromData(data) {
     const { known, extra } = splitRecord(data, KNOWN_KEYS, 'Connection');
+    if (typeof known.type !== 'string')
+      throw new ModelError('Expected a string type', 'invalid_type', 'type');
     const plane = readNested('plane', () => Plane.fromData(known.plane));
     const id = known.id == null ? null : integerFromData(known.id, 'id');
     const connection = new Connection(plane, known.type, known.part, id);
@@ -82,13 +86,15 @@ export class Connection {
   /**
    * Match GH Connection.generate_rules_table: retain matching rules in order.
    * Rule.active is stored metadata here; activeRules holds usable table indices.
-   * @param {import('./rule.js').Rule[]} rules
+   * JS-specific: a RuleIndex gives the same table without scanning every rule.
+   * @param {import('./rule.js').Rule[]|RuleIndex} rules
    * @returns {void}
    */
   generateRulesTable(rules) {
-    this.rulesTable = rules.filter(
-      (rule) => rule.partA === this.part && rule.connectionA === this.id
-    );
+    this.rulesTable =
+      rules instanceof RuleIndex
+        ? [...rules.rulesFor(this.part, this.id)]
+        : rules.filter((rule) => rule.partA === this.part && rule.connectionA === this.id);
     this.activeRules = this.rulesTable.map((_, index) => index);
   }
 }

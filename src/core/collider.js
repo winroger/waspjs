@@ -3,7 +3,7 @@ import { ModelError } from '../contracts/results.js';
 import { Connection } from './connection.js';
 import { checkMeshesIntersection, checkMeshLineIntersection } from './geometry/collision.js';
 import { copyMesh, transformMesh } from './geometry/meshes.js';
-import { meshFromData, meshToData } from './transport/meshData.js';
+import { meshArraysFromData, meshFromData, meshToData } from './transport/meshData.js';
 import { integerFromData, readNested, splitRecord } from './transport/records.js';
 
 /** Wire keys read by Collider.fromData; other keys are kept in `_extraData`. @internal */
@@ -55,27 +55,15 @@ export class Collider {
    * @throws {ModelError} A list, flag, mesh, connection or index is malformed
    */
   static fromData(data) {
-    const { known, extra } = splitRecord(data, KNOWN_KEYS, 'Collider');
-    for (const key of ['geometry', 'connections', 'valid_connections']) {
-      if (!Array.isArray(known[key])) {
-        throw new ModelError(`Expected a ${key} array`, 'invalid_collider', key);
-      }
-    }
-    for (const key of ['multiple', 'check_all']) {
-      if (known[key] !== undefined && typeof known[key] !== 'boolean') {
-        throw new ModelError('Expected a boolean', 'invalid_flag', key);
-      }
-    }
+    const fields = readColliderFields(data, meshFromData);
     const collider = new Collider(
-      known.geometry.map((mesh, i) => readNested(`geometry[${i}]`, () => meshFromData(mesh))),
-      known.multiple,
-      known.check_all,
-      known.connections.map((connection, i) =>
-        readNested(`connections[${i}]`, () => Connection.fromData(connection))
-      ),
-      known.valid_connections.map((index, i) => integerFromData(index, `valid_connections[${i}]`))
+      fields.geometry,
+      fields.multiple,
+      fields.checkAll,
+      fields.connections,
+      fields.validConnections
     );
-    collider._extraData = extra;
+    collider._extraData = fields.extra;
     return collider;
   }
 
@@ -167,6 +155,44 @@ export class Collider {
   checkIntersectionWithLine(line) {
     return this.geometry.some((mesh) => checkMeshLineIntersection(mesh, line));
   }
+}
+
+/**
+ * Check a Collider record with the guards of Collider.fromData, without creating meshes.
+ * @internal
+ * @param {import('../types/index.js').ColliderData} data
+ * @returns {void}
+ * @throws {ModelError} A list, flag, mesh, connection or index is malformed
+ */
+export function checkColliderData(data) {
+  readColliderFields(data, meshArraysFromData);
+}
+
+/** Read and check every Collider record field; meshes are read with readMesh. */
+function readColliderFields(data, readMesh) {
+  const { known, extra } = splitRecord(data, KNOWN_KEYS, 'Collider');
+  for (const key of ['geometry', 'connections', 'valid_connections']) {
+    if (!Array.isArray(known[key])) {
+      throw new ModelError(`Expected a ${key} array`, 'invalid_collider', key);
+    }
+  }
+  for (const key of ['multiple', 'check_all']) {
+    if (known[key] !== undefined && typeof known[key] !== 'boolean') {
+      throw new ModelError('Expected a boolean', 'invalid_flag', key);
+    }
+  }
+  return {
+    geometry: known.geometry.map((mesh, i) => readNested(`geometry[${i}]`, () => readMesh(mesh))),
+    multiple: known.multiple,
+    checkAll: known.check_all,
+    connections: known.connections.map((connection, i) =>
+      readNested(`connections[${i}]`, () => Connection.fromData(connection))
+    ),
+    validConnections: known.valid_connections.map((index, i) =>
+      integerFromData(index, `valid_connections[${i}]`)
+    ),
+    extra,
+  };
 }
 
 /**

@@ -196,7 +196,7 @@ describe('checked explicit aggregation import', () => {
     const before = clone(raw),
       result = importAggregation({ format: 'core', data: raw });
     expect(result.value).toBeNull();
-    expect(codes(result)).toContain('import_failed');
+    expect(codes(result)).toContain('invalid_parent');
     expect(raw).toEqual(before);
   });
   it('keeps unsupported semantics with warnings instead of Atlas-style mode/Field rewriting', () => {

@@ -14,7 +14,8 @@ export function isRecord(value) {
 /**
  * Split a wire record into the keys its class reads and an independent copy of
  * the rest, which the class keeps as `_extraData` for a lossless round trip.
- * `known` holds references into `data`; only `extra` is copied.
+ * `known` is `data` itself or holds references into it; only `extra` is copied.
+ * Both are read-only for callers.
  * @internal
  * @param {unknown} data Wire record
  * @param {ReadonlySet<string>} knownKeys The class's KNOWN_KEYS
@@ -24,18 +25,21 @@ export function isRecord(value) {
  */
 export function splitRecord(data, knownKeys, label = 'record') {
   if (!isRecord(data)) throw new ModelError(`Expected a ${label} record`, 'invalid_record');
-  const known = {};
-  const extra = {};
-  let hasExtra = false;
-  for (const [key, value] of Object.entries(data)) {
-    if (knownKeys.has(key)) {
-      known[key] = value;
-    } else {
-      extra[key] = value;
-      hasExtra = true;
+  let known = data;
+  let extra = null;
+  // Most records have only known keys; they are then read in place without copying.
+  for (const key of Object.keys(data)) {
+    if (knownKeys.has(key)) continue;
+    if (!extra) {
+      extra = {};
+      known = {};
+      for (const knownKey of Object.keys(data)) {
+        if (knownKeys.has(knownKey)) known[knownKey] = data[knownKey];
+      }
     }
+    extra[key] = data[key];
   }
-  return { known, extra: hasExtra ? globalThis.structuredClone(extra) : extra };
+  return { known, extra: extra ? globalThis.structuredClone(extra) : {} };
 }
 
 /**

@@ -1,6 +1,6 @@
 /** WaspJS — directed aggregation graph. GH counterpart: core/graph.py. */
 import { ModelError } from '../contracts/results.js';
-import { isRecord, splitRecord } from './transport/records.js';
+import { isRecord, readNested, splitRecord } from './transport/records.js';
 
 /** Wire keys of a serialized edge; other edge keys are kept in Graph `_extraData`. @internal */
 export const EDGE_KEYS = new Set(['start', 'end', 'conn_start', 'conn_end']);
@@ -26,20 +26,29 @@ export class Graph {
    * @throws {ModelError} The dictionary, a neighbour record or an edge is malformed
    */
   static fromData(data) {
-    if (!isRecord(data)) throw new ModelError('Graph must be an adjacency dictionary');
+    if (!isRecord(data))
+      throw new ModelError('Graph must be an adjacency dictionary', 'invalid_graph');
     const graph = new Graph();
     for (const [node, neighbours] of Object.entries(data)) {
-      if (!isRecord(neighbours)) throw new ModelError(`Invalid graph neighbours for ${node}`);
+      if (!isRecord(neighbours))
+        throw new ModelError(
+          `Invalid graph neighbours for ${node}`,
+          'invalid_graph',
+          `[${JSON.stringify(node)}]`
+        );
       graph.addNode(node);
       for (const [end, edgeData] of Object.entries(neighbours)) {
-        const { known, extra } = splitRecord(edgeData, EDGE_KEYS, 'graph edge');
+        const path = `[${JSON.stringify(node)}][${JSON.stringify(end)}]`;
+        const { known, extra } = readNested(path, () =>
+          splitRecord(edgeData, EDGE_KEYS, 'graph edge')
+        );
         if (
           String(known.start) !== node ||
           String(known.end) !== end ||
           !Number.isInteger(known.conn_start) ||
           !Number.isInteger(known.conn_end)
         ) {
-          throw new ModelError(`Invalid graph edge ${node} -> ${end}`);
+          throw new ModelError(`Invalid graph edge ${node} -> ${end}`, 'invalid_graph', path);
         }
         setOwn(graph.graphDictionary[node], end, {
           start: known.start,

@@ -197,7 +197,7 @@ describe('Part attribute integration', () => {
         return thrown;
       }
     })();
-    expect(error).toMatchObject({ code: 'invalid_attributes', path: 'attributes[0].name' });
+    expect(error).toMatchObject({ code: 'invalid_attribute', path: 'attributes[0].name' });
     const record = corpus.attributes[1].data;
     expect(() => new Part('A', base().geo, [], base().collider, [record])).toThrow(ModelError);
   });

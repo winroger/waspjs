@@ -35,15 +35,15 @@ export function meshToData(mesh) {
 }
 
 /**
- * Create a mesh from plain vertex/face data. Unknown keys are dropped.
- * JS adaptation: quads are triangulated for BufferGeometry, normals are computed
- * and a default rendering material is created. Rhino keeps quad faces.
+ * Check plain vertex/face data and return flat positions and triangle indices,
+ * without creating Three.js objects. Quads are split into two triangles.
+ * @internal
  * @param {import('../../types/index.js').MeshData} data
- * @returns {THREE.Mesh}
+ * @returns {{positions: number[], indices: number[]}}
  * @throws {ModelError} A vertex is not three Float32-representable finite numbers,
  *   or a face is not a triangle/quad of existing vertex indices
  */
-export function meshFromData(data) {
+export function meshArraysFromData(data) {
   if (!isRecord(data) || !Array.isArray(data.vertices) || !Array.isArray(data.faces)) {
     throw new ModelError('Expected vertices/faces arrays', 'invalid_mesh');
   }
@@ -79,7 +79,20 @@ export function meshFromData(data) {
     indices.push(face[0], face[1], face[2]);
     if (face.length === 4) indices.push(face[0], face[2], face[3]);
   });
+  return { positions, indices };
+}
 
+/**
+ * Create a mesh from plain vertex/face data. Unknown keys are dropped.
+ * JS adaptation: quads are triangulated for BufferGeometry, normals are computed
+ * and a default rendering material is created. Rhino keeps quad faces.
+ * @param {import('../../types/index.js').MeshData} data
+ * @returns {THREE.Mesh}
+ * @throws {ModelError} A vertex is not three Float32-representable finite numbers,
+ *   or a face is not a triangle/quad of existing vertex indices
+ */
+export function meshFromData(data) {
+  const { positions, indices } = meshArraysFromData(data);
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setIndex(indices);

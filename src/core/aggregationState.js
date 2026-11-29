@@ -169,12 +169,31 @@ export function sequenceGraph(parts) {
  * acyclic hierarchy. Extra graph edges are allowed when their endpoints exist.
  * @internal
  * @param {{aggregatedParts: Part[], graph: Graph}} aggregation
- * @throws {ModelError} The placed state is inconsistent
+ * @throws {ModelError} The first inconsistency, with its code and an aggregatedParts path
  */
 export function assertAggregationState(aggregation) {
-  const parts = aggregation.aggregatedParts;
+  checkPlacedState(
+    aggregation.aggregatedParts,
+    aggregation.graph.graphDictionary,
+    (code, message, index, field) => {
+      throw new ModelError(message, code, index < 0 ? field : `aggregatedParts[${index}].${field}`);
+    }
+  );
+}
+
+/**
+ * Report every placed-state inconsistency of assertAggregationState, continuing after
+ * each one so that independent problems are reported together.
+ * @internal
+ * @param {PlacedState[]} parts Placed Parts, or record views with the same fields
+ * @param {Record<string, Record<string, import('../types/index.js').GraphEdge>>} graph
+ *   Graph.graphDictionary
+ * @param {(code: string, message: string, index: number, field: string) => void} report
+ *   index is the position in parts, or -1 with field 'graph'
+ */
+export function checkPlacedState(parts, graph, report) {
   const byId = new Map();
-  for (const part of parts) {
+  parts.forEach((part, index) => {
     if (
       !(
         (typeof part.id === 'number' && Number.isSafeInteger(part.id)) ||
@@ -182,74 +201,91 @@ export function assertAggregationState(aggregation) {
       ) ||
       byId.has(String(part.id))
     ) {
-      throw new ModelError('Missing, invalid or duplicate part ID');
+      const code = byId.has(String(part.id)) ? 'duplicate_id' : 'invalid_id';
+      report(code, 'Missing, invalid or duplicate part ID', index, 'id');
+      return;
     }
     byId.set(String(part.id), part);
+    const active = part.activeConnections;
     if (
-      new Set(part.activeConnections).size !== part.activeConnections.length ||
-      part.activeConnections.some((index) => !Number.isInteger(index) || !part.connections[index])
+      !Array.isArray(active) ||
+      new Set(active).size !== active.length ||
+      active.some((slot) => !Number.isInteger(slot) || !part.connections[slot])
     ) {
-      throw new ModelError(`Invalid active_connections for ${part.id}`);
+      report(
+        'invalid_connections',
+        `Invalid active_connections for ${part.id}`,
+        index,
+        'activeConnections'
+      );
     }
-  }
+  });
   const occupied = new Set();
-  const graph = aggregation.graph.graphDictionary;
-  for (const part of parts) {
-    if (!Object.hasOwn(graph, part.id)) throw new ModelError(`Graph missing part ${part.id}`);
+  parts.forEach((part, index) => {
+    if (!Object.hasOwn(graph, part.id))
+      report('invalid_graph', `Graph missing part ${part.id}`, index, 'id');
     if (
+      !Array.isArray(part.children) ||
       new Set(part.children.map(String)).size !== part.children.length ||
       part.children.some((id) => byId.get(String(id))?.parent !== part.id)
     ) {
-      throw new ModelError(`Invalid children for ${part.id}`);
+      report('invalid_children', `Invalid children for ${part.id}`, index, 'children');
     }
-    if (part.parent !== null) {
-      const parent = byId.get(String(part.parent));
-      const edge = graph[part.parent]?.[part.id];
-      if (
-        !parent ||
-        !parent.children.includes(part.id) ||
-        !Number.isInteger(part.connOnParent) ||
-        !parent.connections[part.connOnParent] ||
-        !Number.isInteger(part.connToParent) ||
-        !part.connections[part.connToParent] ||
-        !edge ||
-        edge.connStart !== part.connOnParent ||
-        edge.connEnd !== part.connToParent
-      ) {
-        throw new ModelError(`Invalid parent/connection/graph for ${part.id}`);
-      }
-      for (const key of [
-        `${part.parent}:${part.connOnParent}`,
-        `${part.id}:${part.connToParent}`,
-      ]) {
-        if (occupied.has(key)) throw new ModelError(`Connection occupied twice: ${key}`);
-        occupied.add(key);
-      }
+    if (part.parent === null) return;
+    const parent = byId.get(String(part.parent));
+    const edge = graph[part.parent]?.[part.id];
+    if (
+      !parent ||
+      !parent.children?.includes?.(part.id) ||
+      !Number.isInteger(part.connOnParent) ||
+      !parent.connections[part.connOnParent] ||
+      !Number.isInteger(part.connToParent) ||
+      !part.connections[part.connToParent] ||
+      !edge ||
+      edge.connStart !== part.connOnParent ||
+      edge.connEnd !== part.connToParent
+    ) {
+      report('invalid_parent', `Invalid parent/connection/graph for ${part.id}`, index, 'parent');
+      return;
     }
-  }
+    for (const key of [`${part.parent}:${part.connOnParent}`, `${part.id}:${part.connToParent}`]) {
+      if (occupied.has(key))
+        report('invalid_occupancy', `Connection occupied twice: ${key}`, index, 'parent');
+      occupied.add(key);
+    }
+  });
   const checked = new Set();
-  for (const part of parts) {
+  parts.forEach((part, index) => {
     let current = part;
     const path = new Set();
     while (current && !checked.has(current.id)) {
-      if (path.has(current.id)) throw new ModelError('Cyclic part hierarchy');
+      if (path.has(current.id)) {
+        report('cyclic_hierarchy', 'Cyclic part hierarchy', index, 'parent');
+        break;
+      }
       path.add(current.id);
       current = current.parent === null ? null : byId.get(String(current.parent));
     }
     for (const id of path) checked.add(id);
-  }
+  });
   for (const [node, neighbours] of Object.entries(graph)) {
-    if (!byId.has(node)) throw new ModelError(`Graph references unknown part ${node}`);
+    if (!byId.has(node))
+      report('invalid_graph', `Graph references unknown part ${node}`, -1, 'graph');
     for (const edge of Object.values(neighbours)) {
       if (
         !byId.get(String(edge.end))?.connections[edge.connEnd] ||
         !byId.get(String(edge.start))?.connections[edge.connStart]
       ) {
-        throw new ModelError('Graph references unknown part or connection');
+        report('invalid_graph', 'Graph references unknown part or connection', -1, 'graph');
       }
     }
   }
 }
+
+/**
+ * Placement fields read by checkPlacedState: a Part or a record view of one.
+ * @typedef {Pick<Part, 'id'|'parent'|'connOnParent'|'connToParent'|'children'|'activeConnections'|'connections'>} PlacedState
+ */
 
 /** @typedef {import('./aggregation.js').Aggregation} Aggregation */
 

@@ -11,8 +11,8 @@ import {
   sequenceGraph,
 } from '../aggregationState.js';
 
-/** Record keys the reader owns; everything else is kept in _extraData. */
-const aggregationKeys = new Set([
+/** Record keys the reader owns; everything else is kept in _extraData. @internal */
+export const aggregationKeys = new Set([
   'object_type',
   'name',
   'parts',
@@ -48,7 +48,7 @@ export function readAggregation(Aggregation, data) {
   if (data.aggregation_name !== undefined && data.name === undefined)
     throw new ModelError('Compact Save/Load data is not supported; use Full/Light data');
   if (data.coll_check != null && typeof data.coll_check !== 'boolean')
-    throw new ModelError('Invalid coll_check');
+    throw new ModelError('Invalid coll_check', 'invalid_flag', 'coll_check');
   const parts = aggregationListFromData(data.parts).map((record) => Part.fromData(record));
   const rules = aggregationListFromData(data.rules).map((record) => Rule.fromData(record));
   const aggregation = new Aggregation(data.name, parts, rules, data.rnd_seed, data.mode ?? 0);
@@ -74,13 +74,13 @@ export function readAggregation(Aggregation, data) {
     const storedActiveConnections = Array.isArray(placedRecords[index].active_connections)
       ? [...part.activeConnections]
       : null;
-    part.resetPart(aggregation.rules);
+    part.resetPart(aggregation.ruleIndex);
     if (storedActiveConnections) part.activeConnections = storedActiveConnections;
   });
   // GH-Wasp difference: occupied slots stay occupied instead of being reset.
   const storedGraph = data.graph;
   if (storedGraph != null && (typeof storedGraph !== 'object' || Array.isArray(storedGraph)))
-    throw new ModelError('Graph must be an adjacency dictionary');
+    throw new ModelError('Graph must be an adjacency dictionary', 'invalid_graph', 'graph');
   aggregation.graph =
     storedGraph && Object.keys(storedGraph).length
       ? Graph.fromData(storedGraph)

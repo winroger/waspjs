@@ -14,6 +14,7 @@ describe('package exports', () => {
         'Part',
         'Plane',
         'Rule',
+        'RuleIndex',
         'Visualizer',
         'checkMeshesIntersection',
         'generateRules',
@@ -23,6 +24,8 @@ describe('package exports', () => {
         'planeToPlane',
         'transformFromData',
         'transformToData',
+        'validateAggregationData',
+        'validatePlacedState',
       ].sort()
     );
   });

@@ -32,7 +32,7 @@ export class Attribute {
     if (!Array.isArray(values) || typeof transformable !== 'boolean') {
       throw new ModelError(
         'Attribute requires an array of values and a boolean transformable flag',
-        'invalid_attributes'
+        'invalid_attribute'
       );
     }
     this.name = name;
@@ -57,13 +57,15 @@ export class Attribute {
     if (extra.class_type !== undefined && !ATTRIBUTE_CLASSES.includes(extra.class_type)) {
       throw new ModelError(
         `Unsupported attribute class: ${extra.class_type}`,
-        'invalid_attributes',
+        'invalid_attribute',
         'class_type'
       );
     }
-    if (typeof known.name !== 'string')
-      throw new ModelError('Attribute requires a string name', 'invalid_attributes', 'name');
+    // The constructor checks values and the flag first, so a record that is not an
+    // Attribute at all is reported at the record rather than at its name.
     const attribute = new Attribute(known.name, known.values, known.transformable);
+    if (typeof known.name !== 'string')
+      throw new ModelError('Attribute requires a string name', 'invalid_attribute', 'name');
     attribute._extraData = extra;
     return attribute;
   }

@@ -174,6 +174,24 @@
  */
 
 /**
+ * Options of Aggregation.getConnectionContacts.
+ * @typedef {Object} ContactOptions
+ * @property {import('../core/part.js').Part|null} [part]
+ * @property {number} [tolerance]
+ * @property {number} [angleTolerance]
+ * @property {boolean} [checkRules]
+ */
+
+/**
+ * Two coinciding connection frames that are not joined to each other.
+ * @typedef {Object} ConnectionContact
+ * @property {number|string} firstId
+ * @property {number} firstConnectionId Index into the first Part's connections
+ * @property {number|string} secondId
+ * @property {number} secondConnectionId Index into the second Part's connections
+ */
+
+/**
  * @typedef {Object} Diagnostic
  * @property {'error'|'warning'} severity
  * @property {string} code Machine-readable reason.
