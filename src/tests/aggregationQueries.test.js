@@ -19,7 +19,7 @@ function makeAggregation(withChild = false) {
     );
     return new Part(name, mesh, connections, new Collider([mesh]));
   });
-  const aggregation = new Aggregation('queries', parts, generateRules(parts).value, 42);
+  const aggregation = new Aggregation('queries', parts, generateRules({ parts }).value, 42);
   aggregation.collisionCheck = false;
   expect(aggregation.placeFirstPart('A').value !== null).toBe(true);
   if (withChild) expect(aggregation.placePartAtConnection(0, 1, 'B', 0).value !== null).toBe(true);
@@ -33,6 +33,23 @@ function placementSummary(placements) {
   }));
 }
 describe('canonical aggregation queries', () => {
+  it('finds placed Parts by ID after direct edits to the placed-Parts array', () => {
+    const aggregation = makeAggregation(true);
+    expect(aggregation.getOpenConnectionsForPart(1).map(({ partId }) => partId)).toEqual([1]);
+    const [root, child] = aggregation.getParts();
+    const replacement = child.copy(true);
+    replacement.resetPart(aggregation.rules);
+    replacement.activeConnections = [...child.activeConnections];
+    aggregation.aggregatedParts.splice(0, 2, replacement, root);
+    expect(aggregation.getOpenConnectionsForPart(1)).toEqual(
+      aggregation.getOpenConnections().filter(({ partId }) => partId === 1)
+    );
+    expect(aggregation.placePartAtConnection(1, 1, 'C', 0).value.parent).toBe(1);
+    expect(replacement.children).toEqual([2]);
+    aggregation.aggregatedParts = aggregation.aggregatedParts.filter(({ id }) => id !== 2);
+    expect(aggregation.getOpenConnectionsForPart(2)).toEqual([]);
+    expect(aggregation.getValidPlacementsAtParent('C', 0)).toHaveLength(2);
+  });
   it('filters pruned rules identically in global and per-Part core queries', () => {
     const aggregation = makeAggregation();
     const connection = aggregation.getParts()[0].connections[0];
@@ -121,10 +138,16 @@ describe('canonical aggregation queries', () => {
       throw new Error('Unrelated connection was inspected');
     });
     Object.defineProperty(unrelated, 'rules_table', { get: rules, configurable: true });
-    expect(aggregation.getValidPlacementsAtConnection('C', 0, 0)).toHaveLength(2);
-    expect(transform).toHaveBeenCalledTimes(2);
+    const placements = aggregation.getValidPlacementsAtConnection('C', 0, 0);
+    expect(placements).toHaveLength(2);
     expect(collision).toHaveBeenCalledTimes(2);
     expect(rules).not.toHaveBeenCalled();
+    expect(transform).not.toHaveBeenCalled();
+    const previews = placements.map((placement) => placement.transformedPart);
+    expect(transform).toHaveBeenCalledTimes(2);
+    expect(placements.map((placement) => placement.transformedPart)).toEqual(previews);
+    expect(placements[0].transformedPart).toBe(previews[0]);
+    expect(transform).toHaveBeenCalledTimes(2);
   });
   it('respects collision rejection without changing connection state', () => {
     const aggregation = makeAggregation();

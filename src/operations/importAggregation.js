@@ -1,14 +1,14 @@
-/** WaspJS — checked explicit Full/Light import workflow; no file I/O or application repair. */
+/** WaspJS — checked Full/Light import workflow with diagnostics; no file I/O or repair. */
 import { isExpectedError } from '../contracts/results.js';
 import { Aggregation } from '../core/aggregation.js';
 import { validateAggregationImport } from '../validation/imports.js';
 import { hasErrors, issue, validateOptions } from '../validation/common.js';
 
 /**
- * Import parsed JSON with contextual diagnostics; reconstruction uses the existing reader.
- * The returned value is an ordinary Aggregation. Original data stays unchanged.
- * Core means Full/Light, with legacy reader policies; no authoring names or sample caps.
- * Existing native-value/unknown-model-key losses warn rather than being hidden.
+ * Import parsed JSON with contextual diagnostics, then reconstruct it with
+ * Aggregation.fromData. The returned value is an ordinary Aggregation; the input
+ * data stays unchanged. Format 'core' means Full/Light data. Native values and
+ * unknown keys that the readers drop produce warnings.
  * Compatibility limitation: nonempty field, catalog and global_constraints records and
  * a nonzero mode are kept and written back unchanged, with a feature_not_supported
  * warning; compact Save/Load data returns an unsupported_format error.

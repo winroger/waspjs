@@ -1,101 +1,54 @@
-/**
- * WaspJS — rule-generation operation.
- * Upstream component: src/ghComp/Wasp_Rules Generator.py::main.
- * Provides its domain logic without Grasshopper UI or component state.
- */
+/** WaspJS — directed rule generation. GH counterpart: src/ghComp/Wasp_Rules Generator.py. */
 import { Rule } from '../core/rule.js';
 import { validateRuleGenerator } from '../validation/rules.js';
-import { hasErrors } from '../validation/common.js';
+import { hasErrors, validateOptions } from '../validation/common.js';
+
+const generatorOptions = ['parts', 'selfPart', 'selfConnection', 'useTypes', 'grammar'];
 
 /**
- * Generate directed compatibility rules for the supplied base Parts.
- * GH-Wasp component counterpart: src/ghComp/Wasp_Rules Generator.py::main,
- * not a function in the GH core utilities module. Grasshopper UI is omitted.
- * Self-connection means equal connection IDs, including across different parts,
- * matching the component. Defaults and explicit null flags use GH defaults.
- * @param {import('../core/part.js').Part[]} parts
- * @param {boolean|null} [selfPart=true]
- * @param {boolean|null} [selfConnection=true]
- * @param {boolean|null} [useTypes=false]
- * @param {string[]} [grammar=[]] Directed type pairs such as 'x>y'
- * @returns {import('../types/index.js').WorkflowResult<import('../core/rule.js').Rule[]>} Checked result; expected failures return null with diagnostics.
+ * Generate directed compatibility rules for the supplied base Parts, as the GH
+ * Rules Generator component does without its Grasshopper UI. Self-connection means
+ * equal connection IDs, including across different Parts, as in the component.
+ * Omitted and null flags take the GH defaults. A nonempty grammar replaces the
+ * type check: each 'start>end' entry pairs start-type with end-type connections.
+ * @param {object} options
+ * @param {import('../core/part.js').Part[]} options.parts
+ * @param {boolean|null} [options.selfPart=true] Allow rules between Parts of the same name
+ * @param {boolean|null} [options.selfConnection=true] Allow rules between equal connection IDs
+ * @param {boolean|null} [options.useTypes=false] Pair only equal connection types
+ * @param {string[]} [options.grammar=[]] Directed type pairs such as 'x>y'
+ * @returns {import('../types/index.js').WorkflowResult<Rule[]>} Rules, or null with diagnostics
  */
-export function generateRules(
-  parts,
-  selfPart = true,
-  selfConnection = true,
-  useTypes = false,
-  grammar = []
-) {
-  selfPart ??= true;
-  selfConnection ??= true;
-  useTypes ??= false;
-  const diagnostics = validateRuleGenerator(parts, selfPart, selfConnection, useTypes, grammar);
+export function generateRules(options) {
+  const diagnostics = [];
+  if (!validateOptions(options, generatorOptions, diagnostics)) return { value: null, diagnostics };
+  const settings = {
+    parts: options.parts,
+    selfPart: options.selfPart ?? true,
+    selfConnection: options.selfConnection ?? true,
+    useTypes: options.useTypes ?? false,
+    grammar: options.grammar ?? [],
+  };
+  diagnostics.push(...validateRuleGenerator(settings));
   if (hasErrors(diagnostics)) return { value: null, diagnostics };
+  const { parts, selfPart, selfConnection, useTypes, grammar } = settings;
+  // Without a grammar, one pass with no type pair; useTypes then decides the match.
+  const typePairs = grammar.length ? grammar.map((entry) => entry.split('>')) : [null];
   const rules = [];
-
-  if (grammar.length === 0) {
-    for (const part of parts) {
-      for (const conn of part.connections) {
+  for (const typePair of typePairs)
+    for (const part of parts)
+      for (const connection of part.connections) {
+        if (typePair && connection.type !== typePair[0]) continue;
         for (const otherPart of parts) {
-          let skipPart = false;
-          if (!selfPart && part.name === otherPart.name) {
-            skipPart = true;
-          }
-
-          if (!skipPart) {
-            for (const otherConn of otherPart.connections) {
-              let skipConn = false;
-              if (!selfConnection && conn.id === otherConn.id) {
-                skipConn = true;
-              }
-
-              if (!skipConn) {
-                if (useTypes) {
-                  if (conn.type === otherConn.type) {
-                    rules.push(new Rule(part.name, conn.id, otherPart.name, otherConn.id));
-                  }
-                } else {
-                  rules.push(new Rule(part.name, conn.id, otherPart.name, otherConn.id));
-                }
-              }
-            }
+          if (!selfPart && part.name === otherPart.name) continue;
+          for (const otherConnection of otherPart.connections) {
+            const isTypeMatch = typePair
+              ? otherConnection.type === typePair[1]
+              : !useTypes || connection.type === otherConnection.type;
+            if (!isTypeMatch || (!selfConnection && connection.id === otherConnection.id)) continue;
+            rules.push(new Rule(part.name, connection.id, otherPart.name, otherConnection.id));
           }
         }
       }
-    }
-  } else {
-    for (const grRule of grammar) {
-      const [startType, endType] = grRule.split('>');
-      for (const part of parts) {
-        for (const conn of part.connections) {
-          if (conn.type === startType) {
-            for (const otherPart of parts) {
-              let skipPart = false;
-              if (!selfPart && part.name === otherPart.name) {
-                skipPart = true;
-              }
-
-              if (!skipPart) {
-                for (const otherConn of otherPart.connections) {
-                  if (otherConn.type === endType) {
-                    let skipConn = false;
-                    if (!selfConnection && conn.id === otherConn.id) {
-                      skipConn = true;
-                    }
-
-                    if (!skipConn) {
-                      rules.push(new Rule(part.name, conn.id, otherPart.name, otherConn.id));
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-
   return { value: rules, diagnostics };
 }

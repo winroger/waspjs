@@ -64,7 +64,7 @@ describe('placeFirstPart', () => {
     const agg = makeAggregation(['A']);
     const result = agg.placeFirstPart('UNKNOWN');
     expect(result.value !== null).toBe(false);
-    expect(result.diagnostics[0].message).toMatch(/not found/i);
+    expect(result.diagnostics[0].message).toMatch(/no base definition/i);
   });
 });
 describe('getOpenConnections', () => {
