@@ -12,6 +12,18 @@ export function isRecord(value) {
 }
 
 /**
+ * Independent copy of kept unknown keys; skips the deep clone when there are none,
+ * which keeps large rule sets cheap to serialize.
+ * @internal
+ * @param {Record<string, unknown>} extra
+ * @returns {Record<string, unknown>}
+ */
+export function copyExtra(extra) {
+  for (const _ in extra) return globalThis.structuredClone(extra);
+  return {};
+}
+
+/**
  * Split a wire record into the keys its class reads and an independent copy of
  * the rest, which the class keeps as `_extraData` for a lossless round trip.
  * `known` holds references into `data`; only `extra` is copied.

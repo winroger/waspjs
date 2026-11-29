@@ -1,6 +1,6 @@
 /** WaspJS — directed Rule records. GH counterpart: core/rules.py. */
 import { ModelError } from '../contracts/results.js';
-import { integerFromData, splitRecord } from './transport/records.js';
+import { integerFromData, splitRecord, copyExtra } from './transport/records.js';
 
 /** Wire keys read by Rule.fromData; other keys are kept in `_extraData`. @internal */
 export const KNOWN_KEYS = new Set(['part1', 'conn1', 'part2', 'conn2', 'active']);
@@ -60,7 +60,7 @@ export class Rule {
    */
   toData() {
     return {
-      ...globalThis.structuredClone(this._extraData),
+      ...copyExtra(this._extraData),
       part1: this.partA,
       conn1: this.connectionA,
       part2: this.partB,

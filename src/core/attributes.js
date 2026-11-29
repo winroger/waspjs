@@ -1,7 +1,7 @@
 /** WaspJS — named typed values attached to a Part. GH counterpart: core/attributes.py. */
 import { ModelError } from '../contracts/results.js';
 import { transformAttributeValue } from './geometry/attributeValues.js';
-import { splitRecord } from './transport/records.js';
+import { splitRecord, copyExtra } from './transport/records.js';
 
 /**
  * Wire keys read by Attribute.fromData. class_type stays with the kept keys, so a
@@ -72,7 +72,7 @@ export class Attribute {
   toData() {
     return {
       class_type: 'Attribute',
-      ...globalThis.structuredClone(this._extraData),
+      ...copyExtra(this._extraData),
       name: this.name,
       values: globalThis.structuredClone(this.values),
       transformable: this.transformable,
@@ -106,6 +106,6 @@ export class Attribute {
 
 function withValues(source, values) {
   const attribute = new Attribute(source.name, values, source.transformable);
-  attribute._extraData = globalThis.structuredClone(source._extraData);
+  attribute._extraData = copyExtra(source._extraData);
   return attribute;
 }

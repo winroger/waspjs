@@ -1,4 +1,4 @@
-/** WaspJS — byte-stable frame and Full/Light serialization round trips. */
+/** WaspJS tests — byte-stable frame and Full/Light serialization round trips. */
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { Aggregation, ModelError, Plane } from '../index.js';

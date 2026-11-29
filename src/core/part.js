@@ -11,7 +11,7 @@ import { resetIndexedRules } from './ruleIndex.js';
 import { idFromData } from './transport/aggregationData.js';
 import { transformFromData, transformToData } from './transport/matrixData.js';
 import { meshFromData, meshToData } from './transport/meshData.js';
-import { readNested, splitRecord } from './transport/records.js';
+import { readNested, splitRecord, copyExtra } from './transport/records.js';
 
 /**
  * Wire keys read by Part.fromData. class_type stays with the kept keys, so an
@@ -192,7 +192,7 @@ export class Part {
   toData(includeGeo = true, includeAttributes = true) {
     const data = {
       class_type: 'Part',
-      ...globalThis.structuredClone(this._extraData),
+      ...copyExtra(this._extraData),
       name: this.name,
       id: this.id,
       field: this.field,
@@ -245,7 +245,7 @@ export class Part {
       this.field
     );
     part.transformation.copy(matrix).multiply(this.transformation);
-    part._extraData = globalThis.structuredClone(this._extraData);
+    part._extraData = copyExtra(this._extraData);
     // A kept AdvancedPart additional collider is placed geometry, as in GH AdvancedPart.transform.
     if (this._extraData.add_collider) {
       part._extraData.add_collider = Collider.fromData(this._extraData.add_collider)
@@ -274,7 +274,7 @@ export class Part {
       this.field
     );
     part.transformation.copy(this.transformation);
-    part._extraData = globalThis.structuredClone(this._extraData);
+    part._extraData = copyExtra(this._extraData);
     if (maintainParenting) copyParenting(this, part);
     return part;
   }

@@ -1,4 +1,5 @@
 /** WaspJS — Full/Light Aggregation reader and writer. GH counterpart: src/wasp/core/aggregation.py. */
+import { copyExtra } from './records.js';
 import { ModelError } from '../../contracts/results.js';
 import { Part } from '../part.js';
 import { Rule } from '../rule.js';
@@ -104,7 +105,7 @@ export function readAggregation(Aggregation, data) {
  * @returns {import('../../types/index.js').AggregationData}
  */
 export function writeAggregation(aggregation, includeAggrGeo = true) {
-  const extra = globalThis.structuredClone(aggregation._extraData);
+  const extra = copyExtra(aggregation._extraData);
   const keptOr = (key, fallback) => (Object.hasOwn(extra, key) ? extra[key] : fallback);
   return {
     ...extra,

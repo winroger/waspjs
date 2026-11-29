@@ -4,7 +4,7 @@ import { Connection } from './connection.js';
 import { checkMeshesIntersection, checkMeshLineIntersection } from './geometry/collision.js';
 import { copyMesh, transformMesh } from './geometry/meshes.js';
 import { meshFromData, meshToData } from './transport/meshData.js';
-import { integerFromData, readNested, splitRecord } from './transport/records.js';
+import { integerFromData, readNested, splitRecord, copyExtra } from './transport/records.js';
 
 /** Wire keys read by Collider.fromData; other keys are kept in `_extraData`. @internal */
 export const KNOWN_KEYS = new Set([
@@ -85,7 +85,7 @@ export class Collider {
    */
   toData() {
     return {
-      ...globalThis.structuredClone(this._extraData),
+      ...copyExtra(this._extraData),
       geometry: this.geometry.map(meshToData),
       multiple: this.multiple,
       check_all: this.checkAll,
@@ -111,7 +111,7 @@ export class Collider {
         : [],
       maintainValid ? this.validConnections : []
     );
-    collider._extraData = globalThis.structuredClone(this._extraData);
+    collider._extraData = copyExtra(this._extraData);
     return collider;
   }
 
@@ -127,7 +127,7 @@ export class Collider {
       this.connections.map((connection) => connection.copy()),
       this.validConnections
     );
-    collider._extraData = globalThis.structuredClone(this._extraData);
+    collider._extraData = copyExtra(this._extraData);
     return collider;
   }
 

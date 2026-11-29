@@ -1,7 +1,9 @@
-/** WaspJS — compact placement records against shared definitions. */
+/** WaspJS tests — placement records against shared definitions. */
 import { describe, expect, it } from 'vitest';
 import { Aggregation, Attribute, ModelError, Rule, definitionFingerprint } from '../index.js';
-import { definition, fixture, translation } from './helpers/editing.js';
+import { translation } from './helpers/data.js';
+import { boxPart } from './helpers/parts.js';
+import { boxAssembly } from './helpers/aggregations.js';
 import stick from './fixtures/examples/example_stick/aggregation.json';
 
 const clone = (value) => globalThis.structuredClone(value);
@@ -132,7 +134,7 @@ describe('placement record round trips', () => {
   });
 
   it('writes children, attributes and graph only when they cannot be derived', () => {
-    const aggregation = fixture({ parts: [definition('A', 2, true)] });
+    const aggregation = boxAssembly({ parts: [boxPart('A', { hasRotatedVariants: true })] });
     const root = aggregation.placeFirstPart('A').value;
     aggregation.placePartAtConnection(root.id, 0, 'A', 2);
     aggregation.placePartAtConnection(root.id, 2, 'A', 0);
@@ -158,7 +160,7 @@ describe('placement record round trips', () => {
   });
 
   it('reloads moved components at their stored poses', () => {
-    const aggregation = fixture();
+    const aggregation = boxAssembly();
     const root = aggregation.placeFirstPart('A').value;
     aggregation.placePartAtConnection(root.id, 1, 'B', 0);
     expect(aggregation.transformComponents([root.id], translation(3, 4, 5)).value).toHaveLength(2);

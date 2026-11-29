@@ -1,6 +1,6 @@
 /** WaspJS — Connection frames and rule-table assignment. GH counterpart: core/connection.py. */
 import { Plane } from './plane.js';
-import { integerFromData, readNested, splitRecord } from './transport/records.js';
+import { integerFromData, readNested, splitRecord, copyExtra } from './transport/records.js';
 
 /** Wire keys read by Connection.fromData; other keys are kept in `_extraData`. @internal */
 export const KNOWN_KEYS = new Set(['plane', 'type', 'part', 'id']);
@@ -56,7 +56,7 @@ export class Connection {
    */
   toData() {
     return {
-      ...globalThis.structuredClone(this._extraData),
+      ...copyExtra(this._extraData),
       plane: this.plane.toData(),
       type: this.type,
       part: this.part,
@@ -98,6 +98,6 @@ export class Connection {
 
 function withPlane(source, plane) {
   const connection = new Connection(plane, source.type, source.part, source.id);
-  connection._extraData = globalThis.structuredClone(source._extraData);
+  connection._extraData = copyExtra(source._extraData);
   return connection;
 }
