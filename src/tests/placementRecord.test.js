@@ -1,9 +1,16 @@
 /** WaspJS tests — placement records against shared definitions. */
 import { describe, expect, it } from 'vitest';
-import { Aggregation, Attribute, ModelError, Rule, definitionFingerprint } from '../index.js';
+import {
+  Aggregation,
+  Attribute,
+  ModelError,
+  Rule,
+  definitionFingerprint,
+  importAggregation,
+} from '../index.js';
 import { translation } from './helpers/data.js';
 import { boxPart } from './helpers/parts.js';
-import { boxAssembly } from './helpers/aggregations.js';
+import { boxAssembly, chain } from './helpers/aggregations.js';
 import stick from './fixtures/examples/example_stick/aggregation.json';
 
 const clone = (value) => globalThis.structuredClone(value);
@@ -228,5 +235,31 @@ describe('placement record errors', () => {
     const record = json(grown(3).toPlacementData());
     record.parts[2].parent = 99;
     expect(() => Aggregation.fromPlacementData(record, catalog)).toThrow(ModelError);
+  });
+  it('imports a placement record through importAggregation with diagnostics', () => {
+    const aggregation = boxAssembly();
+    chain(aggregation, 3);
+    const record = JSON.parse(JSON.stringify(aggregation.toPlacementData()));
+    const loaded = importAggregation({
+      format: 'placement',
+      data: record,
+      definitions: aggregation,
+    });
+    expect(loaded.diagnostics).toEqual([]);
+    expect(loaded.value.toData()).toEqual(aggregation.toData());
+    const other = boxAssembly({ parts: [boxPart('A', { length: 3 })] });
+    const mismatch = importAggregation({ format: 'placement', data: record, definitions: other });
+    expect(mismatch.value).toBeNull();
+    expect(mismatch.diagnostics[0]).toMatchObject({
+      code: 'definition_mismatch',
+      path: 'data.definitions.fingerprint',
+    });
+    expect(importAggregation({ format: 'placement', data: record }).diagnostics[0].code).toBe(
+      'missing_definitions'
+    );
+    expect(
+      importAggregation({ format: 'core', data: aggregation.toData(), definitions: aggregation })
+        .diagnostics[0].code
+    ).toBe('unsupported_option');
   });
 });

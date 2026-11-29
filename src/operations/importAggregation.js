@@ -1,4 +1,4 @@
-/** WaspJS — checked Full/Light import workflow with diagnostics; no file I/O or repair. */
+/** WaspJS — checked Full/Light and placement-record import with diagnostics; no file I/O or repair. */
 import { isExpectedError } from '../contracts/results.js';
 import { Aggregation } from '../core/aggregation.js';
 import { validateAggregationData } from '../validation/imports.js';
@@ -14,16 +14,21 @@ import { hasErrors, issue, validateOptions } from '../validation/common.js';
  * a nonzero mode are kept and written back unchanged, with a feature_not_supported
  * warning; compact Save/Load data returns an unsupported_format error. A failure that
  * only reconstruction finds, such as a singular base pose, returns import_failed.
+ * Format 'placement' reads a placement record (toPlacementData) against
+ * `definitions` with Aggregation.fromPlacementData; its ModelError codes, such as
+ * definition_mismatch or missing_base, become error diagnostics.
  * @param {object} options
- * @param {'core'} options.format Required explicit selector
+ * @param {'core'|'placement'} options.format Required explicit selector
  * @param {object} options.data Parsed finite JSON record
+ * @param {Aggregation} [options.definitions] Required for 'placement'; not allowed for 'core'
  * @returns {import('../types/index.js').WorkflowResult<Aggregation>}
  */
 export function importAggregation(options) {
   const diagnostics = [];
-  if (!validateOptions(options, ['format', 'data'], diagnostics))
+  if (!validateOptions(options, ['format', 'data', 'definitions'], diagnostics))
     return { value: null, diagnostics };
-  const { format, data } = options;
+  const { format, data, definitions } = options;
+  if (format === 'placement') return importPlacement(data, definitions, diagnostics);
   if (format === 'compact')
     issue(
       diagnostics,
@@ -32,15 +37,40 @@ export function importAggregation(options) {
       'Compact Save/Load data is not supported; export Full or Light data instead'
     );
   else if (format !== 'core')
-    issue(diagnostics, 'invalid_format', 'format', 'Choose core (Full/Light) explicitly');
+    issue(diagnostics, 'invalid_format', 'format', 'Choose core (Full/Light) or placement');
+  else if (definitions !== undefined)
+    issue(
+      diagnostics,
+      'unsupported_option',
+      'definitions',
+      'Only placement records use definitions'
+    );
   else diagnostics.push(...validateAggregationData(data));
   if (hasErrors(diagnostics)) return { value: null, diagnostics };
+  return attemptRead(() => Aggregation.fromData(data), 'import_failed', diagnostics);
+}
+
+function importPlacement(data, definitions, diagnostics) {
+  if (!(definitions instanceof Aggregation)) {
+    issue(
+      diagnostics,
+      'missing_definitions',
+      'definitions',
+      'A placement record needs the definitions Aggregation it was saved against'
+    );
+    return { value: null, diagnostics };
+  }
+  return attemptRead(() => Aggregation.fromPlacementData(data, definitions), null, diagnostics);
+}
+
+/** Run a reader; an expected ModelError becomes one error diagnostic under `data`. */
+function attemptRead(read, code, diagnostics) {
   try {
-    return { value: Aggregation.fromData(data), diagnostics };
+    return { value: read(), diagnostics };
   } catch (error) {
     if (!isExpectedError(error)) throw error;
     const path = !error.path ? 'data' : `data.${error.path}`;
-    issue(diagnostics, 'import_failed', path, error.message);
+    issue(diagnostics, code ?? error.code, path, error.message);
     return { value: null, diagnostics };
   }
 }
