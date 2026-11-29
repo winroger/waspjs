@@ -82,9 +82,13 @@ export class Part {
     this.collider = collider;
     this.dim = dim !== null ? dim : computedDim;
 
+    /** @type {number|string|null} Parent Part ID; null for a root */
     this.parent = null;
+    /** @type {number|null} Parent connection index of the joint */
     this.connOnParent = null;
+    /** @type {number|null} Own connection index of the joint */
     this.connToParent = null;
+    /** @type {Array<number|string>} Child Part IDs */
     this.children = [];
 
     this.attributes = attributes.map((attribute) => {
@@ -95,7 +99,7 @@ export class Part {
     });
 
     this.isConstrained = false;
-    /** @internal Unknown record keys, written back unchanged. */
+    /** @internal @private Unknown record keys, written back unchanged. */
     this._extraData = {};
   }
 

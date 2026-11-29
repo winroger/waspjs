@@ -19,7 +19,7 @@ import { hasErrors, issue, validateOptions } from '../validation/common.js';
  * definition_mismatch or missing_base, become error diagnostics.
  * @param {object} options
  * @param {'core'|'placement'} options.format Required explicit selector
- * @param {object} options.data Parsed finite JSON record
+ * @param {unknown} options.data Parsed finite JSON record
  * @param {Aggregation} [options.definitions] Required for 'placement'; not allowed for 'core'
  * @returns {import('../types/index.js').WorkflowResult<Aggregation>}
  */

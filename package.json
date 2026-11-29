@@ -1,14 +1,21 @@
 {
   "name": "webwaspjs",
-  "version": "0.3.11",
+  "version": "0.4.0",
   "type": "module",
   "description": "Load, grow, edit and export Wasp discrete assemblies in JavaScript",
   "main": "dist/index.cjs",
   "module": "dist/index.js",
+  "types": "dist/index.d.ts",
   "exports": {
     ".": {
-      "import": "./dist/index.js",
-      "require": "./dist/index.cjs"
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
     }
   },
   "files": [
@@ -16,12 +23,13 @@
   ],
   "scripts": {
     "build": "tsup",
+    "check:types": "tsc -p src/tests/types/tsconfig.json",
     "test": "vitest --run",
     "test:watch": "vitest watch",
     "lint": "eslint \"src/**/*.js\"",
-    "format": "prettier --write \"src/**/*.js\" \"*.config.js\" README.md package.json .prettierrc",
+    "format": "prettier --write \"src/**/*.{js,ts}\" \"*.config.js\" README.md package.json .prettierrc",
     "prepack": "npm run build",
-    "format:check": "prettier --check \"src/**/*.js\" \"*.config.js\" README.md package.json .prettierrc"
+    "format:check": "prettier --check \"src/**/*.{js,ts}\" \"*.config.js\" README.md package.json .prettierrc"
   },
   "repository": {
     "type": "git",
@@ -42,10 +50,7 @@
   "engines": {
     "node": ">=18"
   },
-  "sideEffects": [
-    "./dist/index.js",
-    "./dist/index.cjs"
-  ],
+  "sideEffects": false,
   "dependencies": {
     "camera-controls": "^2.9.0",
     "three-mesh-bvh": "^0.8.2"
@@ -54,6 +59,7 @@
     "three": "^0.169.0"
   },
   "devDependencies": {
+    "@types/three": "^0.169.0",
     "eslint": "^9.10.0",
     "eslint-config-prettier": "^9.1.0",
     "eslint-plugin-import": "^2.29.1",

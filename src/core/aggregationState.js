@@ -287,6 +287,6 @@ export function checkPlacedState(parts, graph, report) {
  * @typedef {Pick<Part, 'id'|'parent'|'connOnParent'|'connToParent'|'children'|'activeConnections'|'connections'>} PlacedState
  */
 
-/** @typedef {import('./aggregation.js').Aggregation} Aggregation */
+/** @import { Aggregation } from './aggregation.js' */
 
-/** @typedef {import('./part.js').Part} Part */
+/** @import { Part } from './part.js' */

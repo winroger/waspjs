@@ -105,6 +105,6 @@ export function growRandom(aggregation, count) {
   return growthResult(count, added);
 }
 
-/** @typedef {import('./aggregation.js').Aggregation} Aggregation */
+/** @import { Aggregation } from './aggregation.js' */
 
-/** @typedef {import('./part.js').Part} Part */
+/** @import { Part } from './part.js' */

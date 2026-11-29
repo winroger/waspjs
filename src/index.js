@@ -21,3 +21,7 @@ export { definitionFingerprint } from './core/transport/definitionFingerprint.js
 export { RuleIndex } from './core/ruleIndex.js';
 export { validateAggregationData } from './validation/imports.js';
 export { validatePlacedState } from './validation/placedState.js';
+
+// Type-only exports of the JSDoc record, option and result shapes; no runtime values.
+// eslint-disable-next-line import/export -- the module holds JSDoc typedefs only
+export * from './types/index.js';

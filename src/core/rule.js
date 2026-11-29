@@ -20,7 +20,7 @@ export class Rule {
     this.partB = partB;
     this.connectionB = connectionB;
     this.active = active;
-    /** @internal Unknown record keys, written back unchanged. */
+    /** @internal @private Unknown record keys, written back unchanged. */
     this._extraData = {};
   }
 

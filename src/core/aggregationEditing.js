@@ -1,6 +1,6 @@
 /** WaspJS — staged edits of the placed parent forest; JS-specific extension of GH Aggregation. */
 import { Matrix4 } from 'three';
-import { ModelError, success } from '../contracts/results.js';
+import { ModelError, failure, success } from '../contracts/results.js';
 import {
   assertPositiveRigidTransform,
   planeToPlane,
@@ -12,7 +12,9 @@ import {
   assertAggregationState,
   clearParent,
   connectParts,
+  descendantIds,
   disconnectParts,
+  findPlacedPart,
   placedPart,
   placedPartIndex,
   releaseConnection,
@@ -191,6 +193,40 @@ export function removeOnly(aggregation, id) {
   });
 }
 
+/**
+ * Remove a Part and its descendants in place, keeping unrelated branches. The
+ * parent's slot reopens; slots between removed Parts stay as they are. Changes the
+ * aggregation directly rather than through a staged edit.
+ * @internal
+ * @param {Aggregation} aggregation
+ * @param {number|string} partId
+ * @returns {import('../types/index.js').WorkflowResult<Part[]>}
+ */
+export function removeBranch(aggregation, partId) {
+  return attempt(() => {
+    if (!findPlacedPart(aggregation, partId))
+      return failure('unknown_part', 'Part to remove was not found', 'partId');
+    const removedIds = descendantIds(aggregation, partId);
+    aggregation.removedParts = aggregation.aggregatedParts.filter((part) =>
+      removedIds.has(part.id)
+    );
+    for (const part of aggregation.removedParts) {
+      const parent =
+        part.parent === null || removedIds.has(part.parent)
+          ? null
+          : findPlacedPart(aggregation, part.parent);
+      if (parent) {
+        parent.children = parent.children.filter((id) => !removedIds.has(id));
+        releaseConnection(parent, part.connOnParent);
+      }
+      aggregation.graph.removeNode(part.id);
+    }
+    const kept = aggregation.aggregatedParts.filter((part) => !removedIds.has(part.id));
+    aggregation.aggregatedParts.splice(0, aggregation.aggregatedParts.length, ...kept);
+    return success([...aggregation.removedParts]);
+  });
+}
+
 /** Apply delta once to each selected Part, keeping its slot and rule-table state. */
 function transformIds(context, ids, delta) {
   assertEditTransform(delta, 'Assembly edit');
@@ -348,7 +384,7 @@ export function extractFragment(aggregation, selected) {
  * @param {Aggregation} aggregation
  * @param {{parts: Part[]}} fragment Value returned by extractFragment
  * @param {Matrix4} [delta] Positive-rigid offset; identity by default
- * @returns {import('../types/index.js').WorkflowResult<{parts: Part[], idMap: Map<number|string, number>}>}
+ * @returns {import('../types/index.js').WorkflowResult<import('../types/index.js').FragmentInsertion>}
  */
 export function insertFragment(aggregation, fragment, delta = new Matrix4()) {
   return editAssembly(aggregation, (context) => {
@@ -398,9 +434,9 @@ export function insertFragment(aggregation, fragment, delta = new Matrix4()) {
   });
 }
 
-/** @typedef {import('./aggregation.js').Aggregation} Aggregation */
+/** @import { Aggregation } from './aggregation.js' */
 
-/** @typedef {import('./part.js').Part} Part */
+/** @import { Part } from './part.js' */
 
 /**
  * @typedef {object} EditContext

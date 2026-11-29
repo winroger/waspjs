@@ -44,7 +44,7 @@ export class Collider {
     }, 0);
     this.validConnections = [...validConnections];
     this.setConnections = Boolean(this.multiple) && connections.length === geometry.length;
-    /** @internal Unknown record keys, written back unchanged. */
+    /** @internal @private Unknown record keys, written back unchanged. */
     this._extraData = {};
   }
 

@@ -40,7 +40,7 @@ export class Attribute {
       values.filter((value) => value?.type !== 'RhinoCommonObject')
     );
     this.transformable = transformable;
-    /** @internal Unknown record keys, written back unchanged. */
+    /** @internal @private Unknown record keys, written back unchanged. */
     this._extraData = {};
   }
 
